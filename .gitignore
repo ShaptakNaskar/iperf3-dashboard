@@ -1,0 +1,17 @@
+bin/
+obj/
+out/
+publish/
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.swp
+TestResults/
+
+# Local runtime data (the app keeps these under %LocalAppData%\IperfDash, or next to the exe in portable mode)
+settings.json
+servers-cache.json
+logs/
+iperf3/

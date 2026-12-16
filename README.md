@@ -1,0 +1,147 @@
+# iperf3 Dashboard
+
+A live dashboard for [iperf3](https://github.com/esnet/iperf) speed tests on Windows: a smooth desktop app
+(`iperf-dash.exe`) and a matching terminal app (`iperf-tui.exe`). Pick a server, press **Start**, and watch your
+throughput in Mbps and MB/s, second by second, for 30 seconds or 24 hours.
+
+![Dashboard showing a 24-hour test](docs/dashboard.png)
+<sub>Screenshot uses generated demo data.</sub>
+
+## Features
+
+- **Runs the test for you.** No command line: choose server, streams, duration and direction, press Start / Stop.
+- **Live, flicker-free chart.** GPU-drawn, scrolls with the display refresh; 1 min → 24 h views with min/max bands,
+  hover for exact values. Mbps on the left axis, MB/s on the right.
+- **Stats that matter for "is my line OK?"**: current, average, last 60 s, lowest/highest (with time), data
+  transferred and GB/hour, and how often speed fell below your plan.
+- **Server chooser** built on the public list at [iperf3serverlist.net](https://iperf3serverlist.net): search,
+  measure distance (ping) to find nearby servers, or enter your own host and ports.
+- **Busy ports are skipped automatically** (public servers accept one test per port).
+- **Clean stop.** Stopping behaves like Ctrl+C, so iperf3 prints its summary and the server frees the port at once.
+- **Every run is saved** as a plain iperf3 text log; open any old run to view it again.
+- **Nothing assumed.** No default server, no default plan: everything is a setting (see below).
+- **Terminal version** with the same features, a braille chart and diff-based redraws (no flicker).
+
+## Download
+
+Get the latest zip from [Releases](https://github.com/ShaptakNaskar/iperf3-dashboard/releases):
+
+| File | Use when |
+| --- | --- |
+| `iperf3-dashboard-<version>-win-x64.zip` | You just want it to work (self-contained, no .NET install needed). |
+| `iperf3-dashboard-<version>-win-x64-framework-dependent.zip` | You have the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) and want a tiny download. |
+
+Unzip anywhere and run `iperf-dash.exe` (or `iperf-tui.exe` in a terminal). `SHA256SUMS.txt` lists the checksums.
+
+Requires Windows 10 or 11 (x64).
+
+### iperf3 itself
+
+iperf3 is **not bundled**. On start the app looks for `iperf3.exe`, in this order:
+
+1. the path set in **Settings**,
+2. next to the app (or up to three folders above it),
+3. a copy previously downloaded by the app,
+4. your `PATH`.
+
+If none is found, the app offers **Download iperf3**. It fetches the latest Windows build from
+[ar51an/iperf3-win-builds](https://github.com/ar51an/iperf3-win-builds) (configurable), checks the file's SHA-256
+against the checksum GitHub publishes for the release asset, and unpacks it into the app's data folder. You can also
+point it at any `iperf3.exe` you already have.
+
+## Using it
+
+1. **Choose a server.** Click the server box. Search the list (e.g. `asia`, `SG`, `london`), press **Measure
+   distance** to sort by ping, then **Use this server**. Nearby servers are usually steadier, but try a few: the
+   closest isn't always the fastest. You can also type any host and ports (e.g. `5201-5210`).
+2. **Set your plan** (optional) in **Settings** to get the plan line, "% of plan" and below-plan counts.
+3. Pick **streams** (4 is a good start), **duration** (`30s`, `5m`, `1h30m`, `24h`…) and **Download/Upload**.
+4. Press **Start test** (F5). Press **Stop test** any time.
+
+Keyboard: `F5` start/stop, `1`–`6` chart range, `Ctrl+O` open a log, `Ctrl+,` settings.
+
+> **Data use:** a test downloads (or uploads) as fast as your line allows: about **100 GB per hour on a 250 Mbps
+> line**. Long tests also slow down everything else on your network while they run. Check your data cap first.
+
+### Terminal app
+
+```
+iperf-tui                       # dashboard + test runner
+iperf-tui --server HOST --ports 5201-5210 --duration 5m --start
+iperf-tui path\to\log.txt       # just watch a log
+iperf-tui --help
+```
+
+Keys: `s` start/stop · `p` choose server (type to filter, `F2` measure distance, `Tab` custom host) ·
+`t` duration · `n` streams · `d` download/upload · `l` plan speed · `i` download iperf3 · `1`–`6` range · `q` quit.
+
+## Settings
+
+Everything is configurable, in the **Settings** dialog or in `settings.json`:
+
+| Setting | Meaning | Default |
+| --- | --- | --- |
+| `Server`, `Ports`, `Streams`, `DurationSec`, `Download` | The test. Ports may be a range or list; busy ones are skipped in order. | none, `5201`, `4`, `60`, download |
+| `PlanMbps` | Your plan's speed; `0` hides all plan-based figures. | `0` |
+| `LowPercent`, `DipPercent` | "Slow" and "dip" thresholds as % of plan. | `80`, `50` |
+| `OmitSec` | Warm-up seconds left out of results (`iperf3 -O`). | `3` |
+| `ExtraArgs` | Extra iperf3 arguments, e.g. `-4`, `-w 4M`, `-C bbr`. | empty |
+| `IperfPath` | iperf3.exe to use; empty = find automatically. | empty |
+| `LogsFolder` | Where runs are saved. | `<data>\logs` |
+| `ServerListUrl` | Public server list (JSON array). | `https://export.iperf3serverlist.net/listed_iperf3_servers.json` |
+| `IperfReleaseRepo`, `IperfAssetPattern` | Where "Download iperf3" gets its build. | `ar51an/iperf3-win-builds`, `^iperf-[\d.]+-win64\.zip$` |
+
+**Data folder** (settings, logs, server-list cache, downloaded iperf3):
+`%IPERFDASH_DATA%` if set; otherwise the app's own folder if it contains a `settings.json` (**portable mode**:
+create an empty `settings.json` next to the exe); otherwise `%LocalAppData%\IperfDash`.
+
+Command-line options override saved settings for both apps: `--server`, `--ports`, `--streams`, `--duration`,
+`--download`/`--upload`, `--plan`, `--omit`, `--iperf`, `--start`; the desktop app also takes `--range SECONDS`.
+
+## How stopping works (and why it's not just "kill")
+
+Windows builds of iperf3 are usually Cygwin programs. Killing one mid-test loses its summary and can leave the public
+server thinking the test is still running, blocking that port for others. Cygwin also ignores the standard Windows
+Ctrl+C signal for programs without a terminal. So the app runs iperf3 in its own hidden console and *types* Ctrl+C
+into it, exactly as if you'd pressed it. iperf3 then shuts down properly. (If that ever fails, it falls back to
+closing the console, then to terminating the process.) If the dashboard itself crashes, a Windows job object ends
+iperf3 too, so no test is left running unattended.
+
+## Building from source
+
+Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
+
+```
+git clone https://github.com/ShaptakNaskar/iperf3-dashboard
+cd iperf3-dashboard
+dotnet build IperfDash.slnx -c Release
+```
+
+| Project | What |
+| --- | --- |
+| `src/IperfDash.Core` | Log parser, settings, server list, iperf3 finder/installer, test runner, clean-stop logic |
+| `src/IperfDash.Gui` | WPF desktop app (`iperf-dash.exe`) |
+| `src/IperfDash.Tui` | Terminal app (`iperf-tui.exe`) |
+
+Single-file publish, as CI does it:
+
+```
+dotnet publish src/IperfDash.Gui -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o out
+dotnet publish src/IperfDash.Tui -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o out
+```
+
+Pushing a tag like `v0.2.0` builds both zips and publishes a GitHub release.
+
+Handy for screenshots and tests: `iperf-dash --snapshot out.png [--delay ms] [--open servers|settings]` renders the
+window to a PNG and exits; `iperf-tui --once --width 110 --height 34` prints one frame as text.
+
+## Credits and licenses
+
+- This project: [MIT](LICENSE).
+- [iperf3](https://github.com/esnet/iperf) by ESnet / Lawrence Berkeley National Laboratory (BSD-3-Clause), not
+  redistributed here.
+- Windows iperf3 builds by [ar51an/iperf3-win-builds](https://github.com/ar51an/iperf3-win-builds) (Apache-2.0),
+  downloaded on request from their releases. They include `cygwin1.dll` (LGPL-3.0); its source is available from
+  [cygwin.com](https://cygwin.com).
+- Public server list by [iperf3serverlist.net](https://iperf3serverlist.net). Please be considerate with public
+  servers: they're shared, and long tests occupy a port others could use.

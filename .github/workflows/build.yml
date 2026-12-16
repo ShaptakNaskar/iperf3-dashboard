@@ -1,0 +1,63 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build
+        run: dotnet build IperfDash.slnx -c Release
+
+      - name: Publish
+        shell: pwsh
+        run: |
+          $version = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') } else { "0.0.0-ci.$env:GITHUB_RUN_NUMBER" }
+          $flavors = @(
+            @{ Name = 'win-x64';                      SelfContained = 'true'  },  # no .NET install needed
+            @{ Name = 'win-x64-framework-dependent'; SelfContained = 'false' }   # small; needs the .NET 10 Desktop Runtime
+          )
+          foreach ($f in $flavors) {
+            $out = "out/$($f.Name)"
+            foreach ($proj in 'src/IperfDash.Gui/IperfDash.Gui.csproj', 'src/IperfDash.Tui/IperfDash.Tui.csproj') {
+              dotnet publish $proj -c Release -r win-x64 --self-contained $f.SelfContained `
+                -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+                -p:EnableCompressionInSingleFile=$($f.SelfContained) -p:DebugType=none "-p:Version=$version" -o $out
+              if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            }
+            Copy-Item README.md, LICENSE $out
+            Compress-Archive -Path "$out/*" -DestinationPath "out/iperf3-dashboard-$version-$($f.Name).zip"
+          }
+          Get-ChildItem out/*.zip | Get-FileHash -Algorithm SHA256 |
+            ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Set-Content out/SHA256SUMS.txt
+          Get-Content out/SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: iperf3-dashboard
+          path: |
+            out/*.zip
+            out/SHA256SUMS.txt
+
+      - name: Release
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $files = @((Get-ChildItem out/*.zip).FullName) + (Resolve-Path out/SHA256SUMS.txt).Path
+          gh release create $env:GITHUB_REF_NAME @files --title "iperf3 Dashboard $env:GITHUB_REF_NAME" --generate-notes
