@@ -29,8 +29,9 @@ sealed class TuiApp
 
     Task? _runTask;
     string? _iperf;
-    bool _quit, _installing, _iperfProc;
-    long _lastProc;
+    bool _quit, _installing;
+    volatile bool _iperfProc;
+    long _lastKeyAt;
     string _note = "";
     int _noteColor = Pal.Muted;
     long _noteAt;
@@ -52,13 +53,23 @@ sealed class TuiApp
 
     // ---- main loop ----------------------------------------------------------------------------
 
+    /// <summary>Frame pacing: smooth while something moves, gentle on the CPU otherwise.</summary>
+    static readonly TimeSpan FastFrame = TimeSpan.FromSeconds(1 / 60.0), IdleFrame = TimeSpan.FromSeconds(1 / 15.0);
+
     public int Run()
     {
         var poller = Task.Run(async () =>
         {
+            long lastProc = 0;
             while (!_cts.IsCancellationRequested)
             {
                 try { _log.Poll(); } catch { /* retry next tick */ }
+                // Scanning the process list takes several ms on Linux: keep it off the render thread.
+                if (Stopwatch.GetElapsedTime(lastProc).TotalSeconds >= 1)
+                {
+                    lastProc = Stopwatch.GetTimestamp();
+                    _iperfProc = _runner.IsRunning || IperfLog.IsIperfRunning();
+                }
                 try { await Task.Delay(100, _cts.Token); } catch (OperationCanceledException) { }
             }
         });
@@ -71,27 +82,26 @@ sealed class TuiApp
             _ = Task.Delay(eaMs).ContinueWith(_ => RequestQuit());
 
         using var term = new Terminal();
+        var stats = new FrameStats();
         Grid? prev = null;
         while (true)
         {
             var frameStart = Stopwatch.GetTimestamp();
-            while (term.KeyAvailable) OnKey(Console.ReadKey(true));
+            while (term.KeyAvailable) { OnKey(Console.ReadKey(true)); _lastKeyAt = Stopwatch.GetTimestamp(); }
             if (_quit && _runTask is null or { IsCompleted: true }) break;
-
-            if (Stopwatch.GetElapsedTime(_lastProc).TotalSeconds >= 1)
-            {
-                _lastProc = Stopwatch.GetTimestamp();
-                _iperfProc = _runner.IsRunning || IperfLog.IsIperfRunning();
-            }
 
             var (w, h) = term.Size();
             if (prev != null && (prev.W != w || prev.H != h)) { term.Clear(); prev = null; }
             var grid = Render(w, h);
-            term.Write(grid.Diff(prev));
+            term.WriteFrame(grid.Diff(prev));
             prev = grid;
 
-            var left = TimeSpan.FromMilliseconds(50) - Stopwatch.GetElapsedTime(frameStart);
+            bool moving;
+            lock (_log.Sync) moving = _log.IsStreaming;
+            moving |= _runner.IsRunning || Stopwatch.GetElapsedTime(_lastKeyAt).TotalSeconds < 1;
+            var left = (moving ? FastFrame : IdleFrame) - Stopwatch.GetElapsedTime(frameStart);
             if (left > TimeSpan.Zero) Thread.Sleep(left);
+            stats.Frame(frameStart, moving);
         }
         _cts.Cancel();
         try { poller.Wait(1000); } catch { }
@@ -447,6 +457,8 @@ sealed class Terminal : IDisposable
     [DllImport("kernel32.dll")] static extern IntPtr GetStdHandle(int n);
     [DllImport("kernel32.dll")] static extern bool GetConsoleMode(IntPtr h, out uint mode);
     [DllImport("kernel32.dll")] static extern bool SetConsoleMode(IntPtr h, uint mode);
+    [DllImport("winmm.dll")] static extern uint timeBeginPeriod(uint ms);
+    [DllImport("winmm.dll")] static extern uint timeEndPeriod(uint ms);
 
     readonly Stream _out = Console.OpenStandardOutput();
 
@@ -456,6 +468,7 @@ sealed class Terminal : IDisposable
         {
             var h = GetStdHandle(-11);
             if (GetConsoleMode(h, out uint mode)) SetConsoleMode(h, mode | 0x0004); // ENABLE_VIRTUAL_TERMINAL_PROCESSING
+            timeBeginPeriod(1); // default Windows sleep granularity is ~15.6 ms: too coarse for 60 fps
         }
         Console.OutputEncoding = Encoding.UTF8;
         Write("\x1b[?1049h\x1b[?25l\x1b[2J");
@@ -476,6 +489,15 @@ sealed class Terminal : IDisposable
 
     public void Clear() => Write("\x1b[0m\x1b[2J");
 
+    /// <summary>
+    /// Writes one frame inside a "synchronized update" (DEC mode 2026), so terminals that support it show the
+    /// whole frame at once instead of painting it as it arrives. Terminals without it ignore the codes.
+    /// </summary>
+    public void WriteFrame(string diff)
+    {
+        if (diff.Length > 0) Write("\x1b[?2026h" + diff + "\x1b[?2026l");
+    }
+
     public void Write(string s)
     {
         if (s.Length == 0) return;
@@ -487,5 +509,30 @@ sealed class Terminal : IDisposable
     {
         Write("\x1b[0m\x1b[?25h\x1b[?1049l");
         _out.Dispose();
+        if (OperatingSystem.IsWindows()) timeEndPeriod(1);
+    }
+}
+
+/// <summary>With --trace: logs the achieved frame rate and slowest frame every 5 seconds.</summary>
+sealed class FrameStats
+{
+    long _since = Stopwatch.GetTimestamp();
+    int _frames;
+    double _worstMs;
+    bool _moving;
+
+    public void Frame(long frameStart, bool moving)
+    {
+        if (ConsoleControl.Trace is not { } trace) return;
+        _frames++;
+        _moving |= moving;
+        _worstMs = Math.Max(_worstMs, Stopwatch.GetElapsedTime(frameStart).TotalMilliseconds);
+        double secs = Stopwatch.GetElapsedTime(_since).TotalSeconds;
+        if (secs < 5) return;
+        trace($"frames: {_frames / secs:0.0} fps, slowest {_worstMs:0.0} ms{(_moving ? "" : " (idle)")}");
+        _since = Stopwatch.GetTimestamp();
+        _frames = 0;
+        _worstMs = 0;
+        _moving = false;
     }
 }

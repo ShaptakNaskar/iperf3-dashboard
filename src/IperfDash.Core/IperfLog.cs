@@ -80,6 +80,10 @@ public sealed partial class IperfLog
     public double SecondsSinceLastSample =>
         LastSampleTicks == 0 ? double.MaxValue : Stopwatch.GetElapsedTime(LastSampleTicks).TotalSeconds;
 
+    /// <summary>A test is running and new samples are arriving right now (call under <see cref="Sync"/>).</summary>
+    public bool IsStreaming =>
+        State == RunState.Running && LastSampleTicks != 0 && (DateTime.UtcNow - LastGrowthUtc).TotalSeconds < 5;
+
     public double MeanLast(double seconds)
     {
         int n = _samples.Count;
