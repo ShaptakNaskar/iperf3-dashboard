@@ -11,7 +11,8 @@ throughput in Mbps and MB/s, second by second, for 30 seconds or 24 hours.
 
 - **Runs the test for you.** No command line: choose server, streams, duration and direction, press Start / Stop.
 - **Live, flicker-free chart.** GPU-drawn, scrolls with the display refresh; 1 min → 24 h views with min/max bands,
-  hover for exact values. Mbps on the left axis, MB/s on the right.
+  hover for exact values. Mbps on the left axis, MB/s on the right. iperf3 reports once a second; the line glides
+  smoothly between reports, so its tip trails the live numbers by up to a second.
 - **Stats that matter for "is my line OK?"**: current, average, last 60 s, lowest/highest (with time), data
   transferred and GB/hour, and how often speed fell below your plan.
 - **Server chooser** built on the public list at [iperf3serverlist.net](https://iperf3serverlist.net): search,

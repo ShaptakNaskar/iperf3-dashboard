@@ -84,6 +84,22 @@ public sealed partial class IperfLog
     public bool IsStreaming =>
         State == RunState.Running && LastSampleTicks != 0 && (DateTime.UtcNow - LastGrowthUtc).TotalSeconds < 5;
 
+    /// <summary>
+    /// Where a live chart's line should end right now (call under <see cref="Sync"/>). iperf3 reports once a
+    /// second; instead of jumping a whole second when each report lands, the tip glides from the previous sample
+    /// to the newest one at real-time speed. That keeps the line and the scrolling axis moving smoothly, at the
+    /// cost of showing the newest second up to one second late. Equals <see cref="LastT"/> when not streaming.
+    /// </summary>
+    public double PlayheadT
+    {
+        get
+        {
+            int n = _samples.Count;
+            if (n < 2 || !IsStreaming) return LastT;
+            return Math.Min(LastT, _samples[n - 2].T + SecondsSinceLastSample);
+        }
+    }
+
     public double MeanLast(double seconds)
     {
         int n = _samples.Count;

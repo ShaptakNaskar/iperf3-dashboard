@@ -6,9 +6,8 @@ static class ChartRenderer
     public static void Draw(Grid g, IperfLog l, int top, int rows, int left, int cols, double plan, int count, double win)
     {
         int pw = cols * 2, ph = rows * 4;
-        bool live = l.State == RunState.Running && l.LastSampleTicks != 0 && (DateTime.UtcNow - l.LastGrowthUtc).TotalSeconds < 5;
-        double since = l.SecondsSinceLastSample;
-        double head = l.LastT + (live ? Math.Min(since, 1.0) : 0);
+        bool live = l.IsStreaming;
+        double head = l.PlayheadT;
         double v0, v1;
         if (win > 0) { v1 = Math.Max(head, win); v0 = v1 - win; }
         else { v0 = 0; v1 = Math.Max(head, 60); }
@@ -40,9 +39,10 @@ static class ChartRenderer
             for (int i = i0; i < count; i++)
             {
                 double xx = (s[i].T - v0) / span * pw, vv = s[i].Mbps;
-                if (i == count - 1 && live && since < 0.35 && !double.IsNaN(prevX))
+                // The tip glides from the previous sample to the newest at a steady speed (see IperfLog.PlayheadT).
+                if (i == count - 1 && live && !double.IsNaN(prevX) && s[i].T > s[i - 1].T)
                 {
-                    double p = 1 - Math.Pow(1 - Math.Clamp(since / 0.35, 0, 1), 3);
+                    double p = Math.Clamp((head - s[i - 1].T) / (s[i].T - s[i - 1].T), 0, 1);
                     xx = prevX + (xx - prevX) * p;
                     vv = prevV + (vv - prevV) * p;
                 }

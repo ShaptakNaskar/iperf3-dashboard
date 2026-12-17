@@ -99,7 +99,7 @@ public sealed class ChartView : FrameworkElement
         lock (Log.Sync)
         {
             version = Log.Version;
-            moving = IsLive(Log) && Log.SecondsSinceLastSample < 1.15;
+            moving = Log.IsStreaming && Log.SecondsSinceLastSample < 1.15;
         }
         bool easing = _yMax != _yMaxTarget;
         if (easing)
@@ -115,9 +115,6 @@ public sealed class ChartView : FrameworkElement
         }
     }
 
-    static bool IsLive(IperfLog l) =>
-        l.State == RunState.Running && l.LastSampleTicks != 0 && (DateTime.UtcNow - l.LastGrowthUtc).TotalSeconds < 5;
-
     protected override void OnRender(DrawingContext dc)
     {
         var size = RenderSize;
@@ -130,7 +127,7 @@ public sealed class ChartView : FrameworkElement
         if (plot.Width < 60 || plot.Height < 50) return;
 
         // ---- snapshot the data we need for the visible window ----
-        double viewStart, viewEnd, plan, since;
+        double viewStart, viewEnd, plan, playhead;
         bool live, bucketed;
         int count;
         DateTime? startClock;
@@ -141,9 +138,9 @@ public sealed class ChartView : FrameworkElement
             count = l.Count;
             plan = _plan;
             startClock = l.StartClock;
-            live = IsLive(l);
-            since = l.SecondsSinceLastSample;
-            double head = l.LastT + (live ? Math.Min(since, 1.0) : 0);
+            live = l.IsStreaming;
+            playhead = l.PlayheadT;
+            double head = playhead;
 
             if (_windowSec > 0)
             {
@@ -188,12 +185,12 @@ public sealed class ChartView : FrameworkElement
             }
         }
 
-        // New point "grows" out of the previous one for a smooth hand-off.
-        if (live && !bucketed && _pts.Count >= 2 && since < 0.35)
+        // The tip glides from the previous sample to the newest at a steady speed (see IperfLog.PlayheadT).
+        if (live && !bucketed && _pts.Count >= 2 && _pts[^1].T > _pts[^2].T)
         {
-            double p = Ease(since / 0.35);
             var a = _pts[^2];
             var b = _pts[^1];
+            double p = Math.Clamp((playhead - a.T) / (b.T - a.T), 0, 1);
             double v = a.V + (b.V - a.V) * p;
             _pts[^1] = new Pt(a.T + (b.T - a.T) * p, v, v, v);
         }
@@ -343,7 +340,6 @@ public sealed class ChartView : FrameworkElement
         new(s, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, face ?? Face, size, b, dip);
 
     static double Snap(double v) => Math.Round(v) + 0.5;
-    static double Ease(double p) { p = Math.Clamp(p, 0, 1); return 1 - Math.Pow(1 - p, 3); }
 
     static T Frozen<T>(T f) where T : Freezable { f.Freeze(); return f; }
 
