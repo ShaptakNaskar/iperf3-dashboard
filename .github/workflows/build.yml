@@ -11,7 +11,7 @@ permissions:
   contents: write
 
 jobs:
-  build:
+  windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -42,22 +42,56 @@ jobs:
             Copy-Item README.md, LICENSE $out
             Compress-Archive -Path "$out/*" -DestinationPath "out/iperf3-dashboard-$version-$($f.Name).zip"
           }
-          Get-ChildItem out/*.zip | Get-FileHash -Algorithm SHA256 |
-            ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Set-Content out/SHA256SUMS.txt
-          Get-Content out/SHA256SUMS.txt
 
       - uses: actions/upload-artifact@v7
         with:
-          name: iperf3-dashboard
-          path: |
-            out/*.zip
-            out/SHA256SUMS.txt
+          name: iperf3-dashboard-windows
+          path: out/*.zip
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build
+        run: dotnet build src/IperfDash.Tui/IperfDash.Tui.csproj -c Release
+
+      - name: Publish
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then version="${GITHUB_REF_NAME#v}"; else version="0.0.0-ci.$GITHUB_RUN_NUMBER"; fi
+          out=out/linux-x64
+          dotnet publish src/IperfDash.Tui/IperfDash.Tui.csproj -c Release -r linux-x64 --self-contained true \
+            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
+            -p:EnableCompressionInSingleFile=true -p:DebugType=none "-p:Version=$version" -o "$out"
+          cp README.md LICENSE "$out"
+          tar -czf "out/iperf3-dashboard-$version-linux-x64.tar.gz" -C "$out" .
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: iperf3-dashboard-linux
+          path: out/*.tar.gz
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: iperf3-dashboard-*
+          merge-multiple: true
+          path: out
 
       - name: Release
-        if: github.ref_type == 'tag'
-        shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $files = @((Get-ChildItem out/*.zip).FullName) + (Resolve-Path out/SHA256SUMS.txt).Path
-          gh release create $env:GITHUB_REF_NAME @files --title "iperf3 Dashboard $env:GITHUB_REF_NAME" --generate-notes
+          cd out
+          sha256sum *.zip *.tar.gz > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" *.zip *.tar.gz SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" \
+            --title "iperf3 Dashboard $GITHUB_REF_NAME" --generate-notes

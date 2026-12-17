@@ -6,9 +6,20 @@ using System.Text.RegularExpressions;
 
 namespace IperfDash;
 
-/// <summary>Finds iperf3.exe, or downloads an official-looking Windows build on request.</summary>
+/// <summary>Finds iperf3, or (on Windows) downloads an official-looking Windows build on request.</summary>
 public static class IperfTool
 {
+    /// <summary>"iperf3.exe" on Windows, "iperf3" elsewhere.</summary>
+    public static string ExeName { get; } = OperatingSystem.IsWindows() ? "iperf3.exe" : "iperf3";
+
+    /// <summary>Downloading iperf3 is offered only on Windows; elsewhere it comes from the package manager.</summary>
+    public static bool CanInstall => OperatingSystem.IsWindows();
+
+    /// <summary>How to get iperf3 on this system when <see cref="CanInstall"/> is false.</summary>
+    public static string InstallHint => OperatingSystem.IsMacOS()
+        ? "install it with: brew install iperf3"
+        : "install it with your package manager (e.g. apt/dnf/pacman install iperf3)";
+
     /// <summary>Where downloaded builds are unpacked (one sub-folder per release tag).</summary>
     public static string ManagedDir => Path.Combine(AppSettings.DataDir, "iperf3");
 
@@ -24,8 +35,8 @@ public static class IperfTool
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         for (int i = 0; i < 4 && dir != null; i++, dir = dir.Parent)
         {
-            var p = Path.Combine(dir.FullName, "iperf3.exe");
-            if (File.Exists(p)) return p;
+            var p = Path.Combine(dir.FullName, ExeName);
+            if (IsFile(p)) return p;
         }
 
         try
@@ -33,23 +44,36 @@ public static class IperfTool
             var managed = new DirectoryInfo(ManagedDir);
             if (managed.Exists)
             {
-                var newest = managed.EnumerateFiles("iperf3.exe", SearchOption.AllDirectories)
+                var newest = managed.EnumerateFiles(ExeName, SearchOption.AllDirectories)
                     .OrderByDescending(f => f.LastWriteTimeUtc).FirstOrDefault();
                 if (newest != null) return newest.FullName;
             }
         }
         catch (Exception) { }
 
-        foreach (var d in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries))
+        foreach (var d in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
         {
             try
             {
-                var p = Path.Combine(d.Trim().Trim('"'), "iperf3.exe");
-                if (File.Exists(p)) return p;
+                var p = Path.Combine(d.Trim().Trim('"'), ExeName);
+                if (IsFile(p)) return Path.GetFullPath(p);
             }
             catch (ArgumentException) { }
         }
         return null;
+    }
+
+    /// <summary>An existing file that, outside Windows, someone may execute.</summary>
+    static bool IsFile(string path)
+    {
+        if (!File.Exists(path)) return false;
+        if (OperatingSystem.IsWindows()) return true;
+        try
+        {
+            const UnixFileMode anyExec = UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
+            return (File.GetUnixFileMode(path) & anyExec) != 0;
+        }
+        catch (Exception) { return false; }
     }
 
     /// <summary>First line of "iperf3 --version", e.g. "iperf 3.22.1 (cJSON 1.7.15)", or null.</summary>
@@ -75,11 +99,14 @@ public static class IperfTool
     /// <summary>
     /// Downloads the latest release asset matching <paramref name="assetPattern"/> from GitHub repo
     /// <paramref name="repo"/> ("owner/name"), verifies its SHA-256 when the release publishes one,
-    /// unpacks it under <see cref="ManagedDir"/> and returns the path to iperf3.exe.
+    /// unpacks it under <see cref="ManagedDir"/> and returns the path to iperf3.exe. Windows only.
     /// </summary>
     public static async Task<string> InstallLatestAsync(string repo, string assetPattern, IProgress<string>? progress,
         CancellationToken ct = default)
     {
+        if (!CanInstall)
+            throw new PlatformNotSupportedException($"iperf3 downloads are Windows builds; {InstallHint}.");
+
         using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("iperf3-dashboard");
         http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");

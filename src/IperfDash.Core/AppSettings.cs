@@ -6,7 +6,8 @@ namespace IperfDash;
 
 /// <summary>
 /// Everything a user can change, shared by the GUI and the TUI. Stored as JSON in %LocalAppData%\IperfDash
-/// (or next to the executable when a settings.json already sits there: "portable mode").
+/// (~/.local/share/IperfDash on Linux), or next to the executable when a settings.json already sits there
+/// ("portable mode").
 /// Nothing about a particular user's line or location is assumed: there is no default server and no default plan.
 /// </summary>
 public sealed class AppSettings
@@ -37,7 +38,7 @@ public sealed class AppSettings
     public double DipPercent { get; set; } = 50;
 
     // ---- locations / sources ----
-    /// <summary>Full path to iperf3.exe; empty = find it automatically.</summary>
+    /// <summary>Full path to iperf3(.exe); empty = find it automatically.</summary>
     public string IperfPath { get; set; } = "";
     /// <summary>Where run logs go; empty = the default folder.</summary>
     public string LogsFolder { get; set; } = "";

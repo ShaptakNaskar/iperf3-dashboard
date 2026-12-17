@@ -13,6 +13,8 @@ namespace IperfDash;
 ///
 /// A process can only attach to one console. Apps that already own a console (the TUI) delegate to a short-lived
 /// helper copy of themselves started with <c>--send-ctrl-c &lt;pid&gt;</c>; see <see cref="HelperMain"/>.
+///
+/// On Linux and macOS none of that is needed: iperf3 gets SIGINT (what Ctrl+C sends), then SIGTERM.
 /// </summary>
 public static class ConsoleControl
 {
@@ -24,7 +26,11 @@ public static class ConsoleControl
     public static async Task StopAsync(Process p)
     {
         if (p.HasExited) return;
-        if (OwnsConsole() && Environment.ProcessPath is { } self)
+        if (!OperatingSystem.IsWindows())
+        {
+            await Task.Run(() => StopUnix(p));
+        }
+        else if (OwnsConsole() && Environment.ProcessPath is { } self)
         {
             Trace?.Invoke("delegating Ctrl+C to helper process");
             try
@@ -53,7 +59,7 @@ public static class ConsoleControl
     /// <summary>Entry point for the helper process: <c>app --send-ctrl-c PID</c>. Returns an exit code.</summary>
     public static int HelperMain(string pidText)
     {
-        if (!int.TryParse(pidText, out int pid)) return 2;
+        if (!int.TryParse(pidText, out int pid) || !OperatingSystem.IsWindows()) return 2;
         FreeConsole(); // drop the helper's own (hidden) console so it can attach to the target's
         try
         {
@@ -79,7 +85,40 @@ public static class ConsoleControl
     /// <summary>Children inherit "ignore Ctrl+C"; make sure we don't pass that on.</summary>
     public static void AllowCtrlCInChildren()
     {
+        if (!OperatingSystem.IsWindows()) return;
         lock (Gate) SetConsoleCtrlHandler(IntPtr.Zero, false);
+    }
+
+    // ---- Linux / macOS ------------------------------------------------------------------------
+
+    /// <summary>SIGINT (like Ctrl+C: iperf3 prints its summary and tells the server), then SIGTERM.</summary>
+    static void StopUnix(Process p)
+    {
+        if (Signal(p.Id, "INT") && p.WaitForExit(8000)) { Trace?.Invoke("stopped by SIGINT"); return; }
+        if (p.HasExited) return;
+        if (Signal(p.Id, "TERM") && p.WaitForExit(3000)) Trace?.Invoke("stopped by SIGTERM");
+    }
+
+    /// <summary>Sends a signal with the system's <c>kill</c> command (no native interop needed).</summary>
+    internal static bool Signal(int pid, string name)
+    {
+        try
+        {
+            using var k = Process.Start(new ProcessStartInfo("kill", ["-s", name, pid.ToString()])
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardError = true,
+            });
+            if (k == null) return false;
+            k.StandardError.ReadToEnd();
+            return k.WaitForExit(3000) && k.ExitCode == 0;
+        }
+        catch (Exception ex)
+        {
+            Trace?.Invoke($"kill -{name} {pid} failed: {ex.Message}");
+            return false;
+        }
     }
 
     // ---- Win32 ------------------------------------------------------------------------------
@@ -176,7 +215,11 @@ public static class ConsoleControl
     }
 }
 
-/// <summary>Kills child processes if this app exits unexpectedly, so no test is left running unattended.</summary>
+/// <summary>
+/// Kills child processes if this app exits unexpectedly, so no test is left running unattended. On Windows a job
+/// object does it even if the app crashes; elsewhere children are signalled when the app exits or receives
+/// SIGTERM/SIGHUP (closing the terminal also sends SIGHUP to iperf3 directly).
+/// </summary>
 public static class ChildJob
 {
     [StructLayout(LayoutKind.Sequential)]
@@ -215,6 +258,46 @@ public static class ChildJob
 
     public static void Add(Process p)
     {
-        try { AssignProcessToJobObject(Job.Value, p.Handle); } catch { }
+        if (OperatingSystem.IsWindows())
+        {
+            try { AssignProcessToJobObject(Job.Value, p.Handle); } catch { }
+            return;
+        }
+        lock (Children)
+        {
+            Children.RemoveAll(Gone);
+            Children.Add(p);
+            if (_hooks == null)
+            {
+                AppDomain.CurrentDomain.ProcessExit += (_, _) => TerminateChildren();
+                _hooks =
+                [
+                    PosixSignalRegistration.Create(PosixSignal.SIGTERM, _ => TerminateChildren()),
+                    PosixSignalRegistration.Create(PosixSignal.SIGHUP, _ => TerminateChildren()),
+                ];
+            }
+        }
+    }
+
+    static readonly List<Process> Children = [];
+    static PosixSignalRegistration[]? _hooks;
+
+    /// <summary>Exited, or already disposed by its owner.</summary>
+    static bool Gone(Process p)
+    {
+        try { return p.HasExited; }
+        catch (Exception) { return true; }
+    }
+
+    static void TerminateChildren()
+    {
+        lock (Children)
+        {
+            foreach (var c in Children)
+            {
+                if (!Gone(c)) ConsoleControl.Signal(c.Id, "TERM");
+            }
+            Children.Clear();
+        }
     }
 }

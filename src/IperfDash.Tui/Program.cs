@@ -50,11 +50,11 @@ static class Help
           --upload           you send to the server
           --plan MBPS        your plan's speed, for the plan line and percentages (0 = none)
           --omit N           warm-up seconds left out of results (iperf3 -O)
-          --iperf PATH       iperf3.exe to use
+          --iperf PATH       iperf3 program to use
           --start            start a test immediately
 
         Keys: s start/stop   p choose server   t duration   n streams   d download/upload
-              l plan speed   i download iperf3   1-6 chart range   q quit
+              l plan speed   i download iperf3 (Windows)   1-6 chart range   q quit
 
         Everything else (thresholds, logs folder, server list URL, extra iperf3 args) lives in
         settings.json; see the README or use the Settings dialog in iperf-dash.

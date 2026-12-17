@@ -3,7 +3,7 @@ using System.Diagnostics;
 namespace IperfDash;
 
 /// <summary>
-/// Runs iperf3 as a client in its own hidden console, writing a text log that <see cref="IperfLog"/> tails.
+/// Runs iperf3 as a client (on Windows in its own hidden console), writing a text log that <see cref="IperfLog"/> tails.
 /// Moves on to the next port when a server port is busy, and stops tests like Ctrl+C (see <see cref="ConsoleControl"/>).
 /// </summary>
 public sealed class BenchmarkRunner
@@ -53,13 +53,15 @@ public sealed class BenchmarkRunner
             {
                 int port = ports[i];
                 Say($"Connecting to {s.Server}:{port}…");
-                // Own hidden console (not CreateNoWindow): Cygwin builds only honour Ctrl+C typed into a real console.
-                _proc = Process.Start(new ProcessStartInfo(iperfExe, BuildArgs(s, port, logPath))
+                _proc = Process.Start(StartInfo(iperfExe, BuildArgs(s, port, logPath)))!;
+                if (!OperatingSystem.IsWindows())
                 {
-                    UseShellExecute = true,
-                    WindowStyle = ProcessWindowStyle.Hidden,
-                    WorkingDirectory = Path.GetDirectoryName(iperfExe)!,
-                })!;
+                    // Results go to the log file; anything else iperf3 prints must not land on the TUI's screen.
+                    _proc.OutputDataReceived += (_, e) => { if (e.Data is { Length: > 0 } d) ConsoleControl.Trace?.Invoke($"iperf3: {d}"); };
+                    _proc.ErrorDataReceived += (_, e) => { if (e.Data is { Length: > 0 } d) ConsoleControl.Trace?.Invoke($"iperf3: {d}"); };
+                    _proc.BeginOutputReadLine();
+                    _proc.BeginErrorReadLine();
+                }
                 ChildJob.Add(_proc);
                 ConsoleControl.Trace?.Invoke($"started iperf3 pid {_proc.Id} on port {port}");
 
@@ -106,6 +108,22 @@ public sealed class BenchmarkRunner
             IsRunning = false;
         }
     }
+
+    static ProcessStartInfo StartInfo(string exe, string args) => OperatingSystem.IsWindows()
+        // Own hidden console (not CreateNoWindow): Cygwin builds only honour Ctrl+C typed into a real console.
+        ? new ProcessStartInfo(exe, args)
+        {
+            UseShellExecute = true,
+            WindowStyle = ProcessWindowStyle.Hidden,
+            WorkingDirectory = Path.GetDirectoryName(exe)!,
+        }
+        : new ProcessStartInfo(exe, args)
+        {
+            UseShellExecute = false,
+            RedirectStandardInput = true, // keep it off the terminal the TUI is reading keys from
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
 
     async Task StopProcessAsync()
     {

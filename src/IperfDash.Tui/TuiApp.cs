@@ -118,7 +118,13 @@ sealed class TuiApp
     {
         if (_runner.IsRunning) { _runner.Stop(); return; }
         _iperf = IperfTool.Find(_s.IperfPath);
-        if (_iperf == null) { Note("iperf3 not found – press i to download it, or start with --iperf PATH", Pal.Amber); return; }
+        if (_iperf == null)
+        {
+            Note(IperfTool.CanInstall
+                ? "iperf3 not found – press i to download it, or start with --iperf PATH"
+                : $"iperf3 not found – {IperfTool.InstallHint}, or start with --iperf PATH", Pal.Amber);
+            return;
+        }
         if (_s.ValidateTest() is { } problem)
         {
             Note(problem, Pal.Amber);
@@ -135,6 +141,11 @@ sealed class TuiApp
     void Install()
     {
         if (_installing) return;
+        if (!IperfTool.CanInstall)
+        {
+            Note(_iperf != null ? $"Using {_iperf}" : $"iperf3 not found – {IperfTool.InstallHint}", _iperf != null ? Pal.Muted : Pal.Amber);
+            return;
+        }
         _installing = true;
         var progress = new Progress<string>(m => Note(m, Pal.Muted));
         _ = Task.Run(async () =>
@@ -364,7 +375,9 @@ sealed class TuiApp
         int color = Pal.Muted;
         if (_iperf == null && !_installing)
         {
-            setup = "iperf3 not found – press i to download the latest Windows build, or run with --iperf PATH";
+            setup = IperfTool.CanInstall
+                ? "iperf3 not found – press i to download the latest Windows build, or run with --iperf PATH"
+                : $"iperf3 not found – {IperfTool.InstallHint}, or run with --iperf PATH";
             color = Pal.Amber;
         }
         else if (string.IsNullOrWhiteSpace(_s.Server))
@@ -439,8 +452,11 @@ sealed class Terminal : IDisposable
 
     public Terminal()
     {
-        var h = GetStdHandle(-11);
-        if (GetConsoleMode(h, out uint mode)) SetConsoleMode(h, mode | 0x0004); // ENABLE_VIRTUAL_TERMINAL_PROCESSING
+        if (OperatingSystem.IsWindows())
+        {
+            var h = GetStdHandle(-11);
+            if (GetConsoleMode(h, out uint mode)) SetConsoleMode(h, mode | 0x0004); // ENABLE_VIRTUAL_TERMINAL_PROCESSING
+        }
         Console.OutputEncoding = Encoding.UTF8;
         Write("\x1b[?1049h\x1b[?25l\x1b[2J");
     }

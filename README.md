@@ -1,7 +1,7 @@
 # iperf3 Dashboard
 
-A live dashboard for [iperf3](https://github.com/esnet/iperf) speed tests on Windows: a smooth desktop app
-(`iperf-dash.exe`) and a matching terminal app (`iperf-tui.exe`). Pick a server, press **Start**, and watch your
+A live dashboard for [iperf3](https://github.com/esnet/iperf) speed tests: a smooth desktop app for Windows
+(`iperf-dash.exe`) and a matching terminal app for Windows and Linux (`iperf-tui`). Pick a server, press **Start**, and watch your
 throughput in Mbps and MB/s, second by second, for 30 seconds or 24 hours.
 
 ![Dashboard showing a 24-hour test](docs/dashboard.png)
@@ -30,14 +30,28 @@ Get the latest zip from [Releases](https://github.com/ShaptakNaskar/iperf3-dashb
 | --- | --- |
 | `iperf3-dashboard-<version>-win-x64.zip` | You just want it to work (self-contained, no .NET install needed). |
 | `iperf3-dashboard-<version>-win-x64-framework-dependent.zip` | You have the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) and want a tiny download. |
+| `iperf3-dashboard-<version>-linux-x64.tar.gz` | Linux: the terminal app only (self-contained). |
 
 Unzip anywhere and run `iperf-dash.exe` (or `iperf-tui.exe` in a terminal). `SHA256SUMS.txt` lists the checksums.
 
 Requires Windows 10 or 11 (x64).
 
+### Linux
+
+Only the terminal app runs on Linux (the desktop app is WPF, which is Windows-only). Unpack and run it:
+
+```
+tar xzf iperf3-dashboard-<version>-linux-x64.tar.gz
+./iperf-tui
+```
+
+Install iperf3 from your package manager first (`apt install iperf3`, `dnf install iperf3`, `pacman -S iperf3`…);
+the app finds it on your `PATH`. The **Download iperf3** feature is Windows-only. Everything else works the same,
+including the clean stop. Settings and logs live in `~/.local/share/IperfDash` (or `$XDG_DATA_HOME/IperfDash`).
+
 ### iperf3 itself
 
-iperf3 is **not bundled**. On start the app looks for `iperf3.exe`, in this order:
+iperf3 is **not bundled**. On start the app looks for `iperf3.exe` (`iperf3` on Linux), in this order:
 
 1. the path set in **Settings**,
 2. next to the app (or up to three folders above it),
@@ -86,14 +100,15 @@ Everything is configurable, in the **Settings** dialog or in `settings.json`:
 | `LowPercent`, `DipPercent` | "Slow" and "dip" thresholds as % of plan. | `80`, `50` |
 | `OmitSec` | Warm-up seconds left out of results (`iperf3 -O`). | `3` |
 | `ExtraArgs` | Extra iperf3 arguments, e.g. `-4`, `-w 4M`, `-C bbr`. | empty |
-| `IperfPath` | iperf3.exe to use; empty = find automatically. | empty |
+| `IperfPath` | iperf3 program to use; empty = find automatically. | empty |
 | `LogsFolder` | Where runs are saved. | `<data>\logs` |
 | `ServerListUrl` | Public server list (JSON array). | `https://export.iperf3serverlist.net/listed_iperf3_servers.json` |
 | `IperfReleaseRepo`, `IperfAssetPattern` | Where "Download iperf3" gets its build. | `ar51an/iperf3-win-builds`, `^iperf-[\d.]+-win64\.zip$` |
 
 **Data folder** (settings, logs, server-list cache, downloaded iperf3):
 `%IPERFDASH_DATA%` if set; otherwise the app's own folder if it contains a `settings.json` (**portable mode**:
-create an empty `settings.json` next to the exe); otherwise `%LocalAppData%\IperfDash`.
+create an empty `settings.json` next to the exe); otherwise `%LocalAppData%\IperfDash` on Windows and
+`~/.local/share/IperfDash` on Linux.
 
 Command-line options override saved settings for both apps: `--server`, `--ports`, `--streams`, `--duration`,
 `--download`/`--upload`, `--plan`, `--omit`, `--iperf`, `--start`; the desktop app also takes `--range SECONDS`.
@@ -107,6 +122,10 @@ into it, exactly as if you'd pressed it. iperf3 then shuts down properly. (If th
 closing the console, then to terminating the process.) If the dashboard itself crashes, a Windows job object ends
 iperf3 too, so no test is left running unattended.
 
+On Linux none of this is needed: Stop sends iperf3 SIGINT (what Ctrl+C sends), then SIGTERM if it doesn't exit.
+If the terminal app is closed or terminated (SIGTERM, SIGHUP), it stops iperf3 the same way. A hard kill
+(`kill -9`) can't be caught, so in that case iperf3 keeps running until its duration ends.
+
 ## Building from source
 
 Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
@@ -117,20 +136,24 @@ cd iperf3-dashboard
 dotnet build IperfDash.slnx -c Release
 ```
 
+On Linux, build just the terminal app: `dotnet build src/IperfDash.Tui -c Release`. (Building the whole solution
+there needs `-p:EnableWindowsTargeting=true`, and the desktop app it produces still only runs on Windows.)
+
 | Project | What |
 | --- | --- |
 | `src/IperfDash.Core` | Log parser, settings, server list, iperf3 finder/installer, test runner, clean-stop logic |
 | `src/IperfDash.Gui` | WPF desktop app (`iperf-dash.exe`) |
-| `src/IperfDash.Tui` | Terminal app (`iperf-tui.exe`) |
+| `src/IperfDash.Tui` | Terminal app (`iperf-tui.exe` / `iperf-tui`) |
 
 Single-file publish, as CI does it:
 
 ```
 dotnet publish src/IperfDash.Gui -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o out
 dotnet publish src/IperfDash.Tui -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o out
+dotnet publish src/IperfDash.Tui -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -o out-linux
 ```
 
-Pushing a tag like `v0.2.0` builds both zips and publishes a GitHub release.
+Pushing a tag like `v0.2.0` builds the Windows zips and the Linux tarball and publishes a GitHub release.
 
 Handy for screenshots and tests: `iperf-dash --snapshot out.png [--delay ms] [--open servers|settings]` renders the
 window to a PNG and exits; `iperf-tui --once --width 110 --height 34` prints one frame as text.
