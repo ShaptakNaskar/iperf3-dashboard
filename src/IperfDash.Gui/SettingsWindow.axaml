@@ -1,0 +1,97 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="IperfDash.SettingsWindow"
+        Title="Settings" Width="760" Height="700" MinWidth="620" MinHeight="420"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" UseLayoutRounding="True">
+  <Window.Styles>
+    <Style Selector="TextBlock.label">
+      <Setter Property="Foreground" Value="#C9D1DC" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="Margin" Value="0,0,12,0" />
+    </Style>
+    <Style Selector="TextBlock.hint">
+      <Setter Property="Margin" Value="0,3,0,10" />
+    </Style>
+  </Window.Styles>
+
+  <DockPanel Margin="18,8,18,14">
+    <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+        <Button x:Name="CancelBtn" Classes="ghost" Content="Cancel" IsCancel="True" Margin="0,0,8,0" />
+        <Button x:Name="SaveBtn" Classes="primary" Content="Save" IsDefault="True" />
+      </StackPanel>
+      <TextBlock x:Name="ErrorText" Foreground="#FF5C5C" VerticalAlignment="Center" TextWrapping="Wrap" />
+    </DockPanel>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Margin="0,0,10,0">
+
+        <TextBlock Text="Your connection" Classes="section" />
+        <Grid ColumnDefinitions="200,*" RowDefinitions="Auto,Auto,Auto,Auto">
+          <TextBlock Text="Plan speed (Mbps)" Classes="label" />
+          <StackPanel Grid.Column="1" Orientation="Horizontal">
+            <TextBox x:Name="PlanBox" Classes="field" Width="90" />
+            <TextBlock Text="0 or empty = not set (hides the plan line and plan percentages)" Classes="sub"
+                       VerticalAlignment="Center" Margin="12,0,0,0" />
+          </StackPanel>
+          <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="sub hint"
+                     Text="What your ISP sells you, for the direction you test (download or upload). Results show as a share of it." />
+          <TextBlock Grid.Row="2" Text="Count as slow below (%)" Classes="label" />
+          <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Margin="0,0,0,8">
+            <TextBox x:Name="LowBox" Classes="field" Width="60" />
+            <TextBlock Text="Count as a dip below (%)" Classes="label" Margin="20,0,12,0" />
+            <TextBox x:Name="DipBox" Classes="field" Width="60" />
+          </StackPanel>
+        </Grid>
+
+        <TextBlock Text="Test" Classes="section" />
+        <Grid ColumnDefinitions="200,*" RowDefinitions="Auto,Auto,Auto,Auto">
+          <TextBlock Text="Warm-up to ignore (s)" Classes="label" />
+          <TextBox x:Name="OmitBox" Grid.Column="1" Classes="field" Width="60" HorizontalAlignment="Left" />
+          <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="sub hint"
+                     Text="iperf3 -O: the first seconds while TCP ramps up are measured but left out of the results." />
+          <TextBlock Grid.Row="2" Text="Extra iperf3 arguments" Classes="label" />
+          <TextBox x:Name="ExtraBox" Grid.Row="2" Grid.Column="1" Classes="field" />
+          <TextBlock Grid.Row="3" Grid.ColumnSpan="2" Classes="sub hint"
+                     Text="Advanced, appended as-is, e.g. -4, -6, -w 4M, -C bbr, --bidir. Don't add -c/-p/-t/-P/--logfile; those come from the controls." />
+        </Grid>
+
+        <TextBlock Text="iperf3" Classes="section" />
+        <Grid ColumnDefinitions="200,*,Auto" RowDefinitions="Auto,Auto,Auto">
+          <TextBlock x:Name="IperfLabel" Text="iperf3 program" Classes="label" />
+          <TextBox x:Name="IperfBox" Grid.Column="1" Classes="field"
+                   ToolTip.Tip="Leave empty to find it automatically (next to this app, downloaded copy, or PATH)" />
+          <StackPanel Grid.Column="2" Orientation="Horizontal">
+            <Button x:Name="BrowseIperfBtn" Classes="ghost" Content="Browse…" Margin="8,0,0,0" />
+            <Button x:Name="DownloadIperfBtn" Classes="ghost" Content="Download latest" Margin="8,0,0,0" />
+          </StackPanel>
+          <TextBlock x:Name="IperfStatus" Grid.Row="1" Grid.ColumnSpan="3" Classes="sub hint" />
+          <TextBlock x:Name="SourceLabel" Grid.Row="2" Text="Download from (GitHub)" Classes="label" />
+          <StackPanel x:Name="SourcePanel" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,0,0,4">
+            <TextBox x:Name="RepoBox" Classes="field" Width="230" ToolTip.Tip="owner/repository whose latest release has Windows iperf3 builds" />
+            <TextBlock Text="asset" Classes="label" Margin="14,0,8,0" />
+            <TextBox x:Name="AssetBox" Classes="field" Width="200" ToolTip.Tip="Regular expression matching the zip to download" />
+          </StackPanel>
+        </Grid>
+
+        <TextBlock Text="Data" Classes="section" />
+        <Grid ColumnDefinitions="200,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto">
+          <TextBlock Text="Logs folder" Classes="label" />
+          <TextBox x:Name="LogsBox" Grid.Column="1" Classes="field" ToolTip.Tip="Leave empty for the default" />
+          <Button x:Name="BrowseLogsBtn" Grid.Column="2" Classes="ghost" Content="Browse…" Margin="8,0,0,0" />
+          <TextBlock x:Name="LogsHint" Grid.Row="1" Grid.ColumnSpan="3" Classes="sub hint" />
+          <TextBlock Grid.Row="2" Text="Public server list (JSON)" Classes="label" />
+          <TextBox x:Name="ListUrlBox" Grid.Row="2" Grid.Column="1" Classes="field" />
+          <Button x:Name="ResetSourcesBtn" Grid.Row="2" Grid.Column="2" Classes="ghost" Content="Defaults" Margin="8,0,0,0"
+                  ToolTip.Tip="Restore the default server list and iperf3 download source" />
+          <TextBlock Grid.Row="3" Grid.ColumnSpan="3" Classes="sub hint"
+                     Text="An array of objects with keys like those of export.iperf3serverlist.net (IP/HOST, PORT, OPTIONS, COUNTRY, SITE, PROVIDER…)." />
+        </Grid>
+
+        <TextBlock x:Name="DataDirText" Classes="sub hint" Margin="0,8,0,0" />
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</Window>

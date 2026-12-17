@@ -1,0 +1,177 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:IperfDash"
+        x:Class="IperfDash.MainWindow"
+        Title="iperf3 Dashboard" Width="1240" Height="860" MinWidth="900" MinHeight="560"
+        WindowStartupLocation="CenterScreen" DragDrop.AllowDrop="True" UseLayoutRounding="True">
+
+  <Grid Margin="14,10,14,10" RowDefinitions="Auto,Auto,Auto,Auto,*,Auto">
+
+    <!-- Header -->
+    <Grid Margin="6,0,6,6">
+      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <TextBlock Text="iperf3 Dashboard" FontSize="20" FontWeight="SemiBold" FontFamily="{StaticResource DisplayFont}" />
+        <TextBlock x:Name="ServerText" Foreground="{StaticResource Muted}" FontSize="13.5"
+                   Margin="16,3,0,0" VerticalAlignment="Center" />
+      </StackPanel>
+      <Border HorizontalAlignment="Right" VerticalAlignment="Center" CornerRadius="13"
+              Padding="12,5" Background="{StaticResource CardBg}" BorderBrush="{StaticResource CardBorder}" BorderThickness="1">
+        <StackPanel Orientation="Horizontal">
+          <Ellipse x:Name="StatusDot" Width="9" Height="9" Fill="#8B93A1" Margin="0,0,8,0" VerticalAlignment="Center" />
+          <TextBlock x:Name="StatusText" Text="Waiting" FontSize="13" FontWeight="SemiBold" />
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <!-- Test controls -->
+    <Border Grid.Row="1" Classes="card" Padding="14,9">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+          <Button x:Name="SettingsBtn" Classes="ghost" Content="⚙  Settings" Margin="10,0,10,0"
+                  ToolTip.Tip="Plan speed, iperf3 location, logs folder, server list source… (Ctrl+,)" />
+          <Button x:Name="RunBtn" Classes="primary" Content="▶   Start test" ToolTip.Tip="Start / stop (F5)" />
+        </StackPanel>
+        <WrapPanel x:Name="TestPanel" VerticalAlignment="Center">
+          <Button x:Name="ServerBtn" Classes="chip" Margin="0,2,16,2" MinWidth="210"
+                  ToolTip.Tip="Choose a server from the public list, or enter your own">
+            <StackPanel>
+              <TextBlock x:Name="ServerTitle" Text="Choose a server…" FontSize="13" FontWeight="SemiBold" />
+              <TextBlock x:Name="ServerSub" Text="public list or your own" FontSize="11" Foreground="{StaticResource Muted}" />
+            </StackPanel>
+          </Button>
+          <TextBlock Text="STREAMS" Classes="fieldLabel" />
+          <TextBox x:Name="StreamsBox" Classes="field" Width="44" Margin="0,0,16,0"
+                   ToolTip.Tip="Parallel connections (iperf3 -P)" />
+          <TextBlock Text="DURATION" Classes="fieldLabel" />
+          <TextBox x:Name="DurationBox" Classes="field" Width="64" Margin="0,0,4,0"
+                   ToolTip.Tip="e.g. 90, 45s, 5m, 1h30m, 24h (max 24h)" />
+          <StackPanel x:Name="DurationPanel" Orientation="Horizontal" Margin="0,0,12,0" VerticalAlignment="Center">
+            <RadioButton Classes="range" GroupName="D" Content="30s" Tag="30" />
+            <RadioButton Classes="range" GroupName="D" Content="5m" Tag="300" />
+            <RadioButton Classes="range" GroupName="D" Content="1h" Tag="3600" />
+            <RadioButton Classes="range" GroupName="D" Content="24h" Tag="86400" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <RadioButton x:Name="DownBtn" Classes="range" GroupName="Dir" Content="↓ Download"
+                         ToolTip.Tip="Server sends to you (iperf3 -R)" />
+            <RadioButton x:Name="UpBtn" Classes="range" GroupName="Dir" Content="↑ Upload"
+                         ToolTip.Tip="You send to the server" />
+          </StackPanel>
+        </WrapPanel>
+      </DockPanel>
+    </Border>
+
+    <!-- Notice (iperf3 missing / downloading) -->
+    <Border x:Name="Notice" Grid.Row="2" IsVisible="False" Margin="6,0,6,6" Padding="14,8" CornerRadius="10"
+            Background="{StaticResource NoticeBg}" BorderBrush="{StaticResource NoticeBorder}" BorderThickness="1">
+      <DockPanel>
+        <StackPanel x:Name="NoticeButtons" DockPanel.Dock="Right" Orientation="Horizontal">
+          <Button x:Name="DownloadIperfBtn" Classes="ghost" Content="Download iperf3" Margin="8,0,0,0" />
+          <Button x:Name="LocateIperfBtn" Classes="ghost" Content="Locate iperf3…" Margin="8,0,0,0" />
+        </StackPanel>
+        <TextBlock x:Name="NoticeText" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="#F3D48A" />
+      </DockPanel>
+    </Border>
+
+    <!-- Hero + stats -->
+    <Grid Grid.Row="3" ColumnDefinitions="350,*">
+      <Border Classes="card" Padding="22,14,22,14">
+        <StackPanel VerticalAlignment="Center">
+          <TextBlock x:Name="HeroCaption" Text="CURRENT SPEED" Classes="caption" />
+          <StackPanel Orientation="Horizontal">
+            <TextBlock x:Name="CurMbps" Text="--" FontSize="72" FontWeight="SemiBold" FontFamily="{StaticResource DisplayFont}" />
+            <TextBlock Text="Mbps" FontSize="19" Foreground="{StaticResource Muted}"
+                       VerticalAlignment="Bottom" Margin="10,0,0,16" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Margin="2,-8,0,0">
+            <TextBlock x:Name="CurMBs" Text="--" FontSize="27" FontWeight="SemiBold" Foreground="#C9D1DC"
+                       FontFamily="{StaticResource DisplayFont}" />
+            <TextBlock Text="MB/s" FontSize="15" Foreground="{StaticResource Muted}"
+                       VerticalAlignment="Bottom" Margin="7,0,0,5" />
+          </StackPanel>
+          <Grid x:Name="PlanTrack" Height="6" Margin="0,14,0,0">
+            <Border Background="#232833" CornerRadius="3" />
+            <Border x:Name="PlanBar" Background="#3DD68C" CornerRadius="3" HorizontalAlignment="Left" Width="0" />
+          </Grid>
+          <TextBlock x:Name="PlanText" Classes="sub" Margin="0,7,0,0" />
+        </StackPanel>
+      </Border>
+
+      <UniformGrid Grid.Column="1" Columns="4" Rows="2">
+        <Border Classes="card"><StackPanel>
+          <TextBlock Text="AVERAGE" Classes="caption" />
+          <TextBlock x:Name="AvgVal" Text="--" Classes="value" />
+          <TextBlock x:Name="AvgSub" Classes="sub" />
+        </StackPanel></Border>
+        <Border Classes="card"><StackPanel>
+          <TextBlock Text="LAST 60 SECONDS" Classes="caption" />
+          <TextBlock x:Name="L60Val" Text="--" Classes="value" />
+          <TextBlock x:Name="L60Sub" Classes="sub" />
+        </StackPanel></Border>
+        <Border Classes="card"><StackPanel>
+          <TextBlock Text="LOWEST" Classes="caption" />
+          <TextBlock x:Name="MinVal" Text="--" Classes="value" />
+          <TextBlock x:Name="MinSub" Classes="sub" />
+        </StackPanel></Border>
+        <Border Classes="card"><StackPanel>
+          <TextBlock Text="HIGHEST" Classes="caption" />
+          <TextBlock x:Name="MaxVal" Text="--" Classes="value" />
+          <TextBlock x:Name="MaxSub" Classes="sub" />
+        </StackPanel></Border>
+        <Border Classes="card"><StackPanel>
+          <TextBlock x:Name="DataCaption" Text="DOWNLOADED" Classes="caption" />
+          <TextBlock x:Name="DataVal" Text="--" Classes="value" />
+          <TextBlock x:Name="DataSub" Classes="sub" />
+        </StackPanel></Border>
+        <Border Classes="card"><StackPanel>
+          <TextBlock Text="ELAPSED" Classes="caption" />
+          <TextBlock x:Name="TimeVal" Text="--" Classes="value" />
+          <TextBlock x:Name="TimeSub" Classes="sub" />
+        </StackPanel></Border>
+        <Border Classes="card"><StackPanel>
+          <TextBlock x:Name="LowCaption" Text="BELOW 80% OF PLAN" Classes="caption" />
+          <TextBlock x:Name="LowVal" Text="--" Classes="value" />
+          <TextBlock x:Name="LowSub" Classes="sub" />
+        </StackPanel></Border>
+        <Border Classes="card"><StackPanel>
+          <TextBlock x:Name="DipCaption" Text="DIPS BELOW 50%" Classes="caption" />
+          <TextBlock x:Name="DipVal" Text="--" Classes="value" />
+          <TextBlock x:Name="DipSub" Classes="sub" />
+        </StackPanel></Border>
+      </UniformGrid>
+    </Grid>
+
+    <!-- Chart -->
+    <Border Grid.Row="4" Classes="card" Padding="14,10,14,8">
+      <Grid RowDefinitions="Auto,*">
+        <Grid Margin="4,0,0,6">
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <TextBlock Text="THROUGHPUT" Classes="caption" VerticalAlignment="Center" />
+            <TextBlock Text="Mbps on the left  ·  MB/s on the right" Classes="sub"
+                       Margin="14,0,0,0" FontSize="11.5" VerticalAlignment="Center" />
+          </StackPanel>
+          <StackPanel x:Name="RangePanel" Orientation="Horizontal" HorizontalAlignment="Right">
+            <RadioButton Classes="range" GroupName="R" Content="1 min" Tag="60" />
+            <RadioButton Classes="range" GroupName="R" Content="5 min" Tag="300" />
+            <RadioButton Classes="range" GroupName="R" Content="15 min" Tag="900" />
+            <RadioButton Classes="range" GroupName="R" Content="1 h" Tag="3600" />
+            <RadioButton Classes="range" GroupName="R" Content="6 h" Tag="21600" />
+            <RadioButton Classes="range" GroupName="R" Content="All" Tag="0" />
+          </StackPanel>
+        </Grid>
+        <local:ChartView x:Name="Chart" Grid.Row="1" />
+      </Grid>
+    </Border>
+
+    <!-- Footer -->
+    <DockPanel Grid.Row="5" Margin="8,4,6,0">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+        <Button x:Name="LogsBtn" Classes="ghost" Content="Logs folder" Margin="0,0,8,0"
+                ToolTip.Tip="Open the folder where runs are saved" />
+        <Button x:Name="OpenBtn" Classes="ghost" Content="Open log…" ToolTip.Tip="View a saved run (Ctrl+O)" />
+      </StackPanel>
+      <TextBlock x:Name="FooterText" Classes="sub" VerticalAlignment="Center"
+                 TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" />
+    </DockPanel>
+  </Grid>
+</Window>

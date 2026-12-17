@@ -1,19 +1,19 @@
 using System.Diagnostics;
-using System.IO;
-using System.Runtime.InteropServices;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Input;
-using System.Windows.Interop;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Media.Immutable;
+using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 
 namespace IperfDash;
 
 public partial class MainWindow : Window
 {
-    internal static readonly Brush Green = Frozen("#3DD68C"), Amber = Frozen("#F5A524"), Red = Frozen("#FF5C5C"),
-        Blue = Frozen("#4CC2FF"), Grey = Frozen("#8B93A1"), White = Frozen("#E6E8EB");
+    internal static readonly IBrush Green = Solid("#3DD68C"), Amber = Solid("#F5A524"), Red = Solid("#FF5C5C"),
+        Blue = Solid("#4CC2FF"), Grey = Solid("#8B93A1"), White = Solid("#E6E8EB");
 
     readonly IperfLog _log;
     readonly AppSettings _settings;
@@ -25,12 +25,15 @@ public partial class MainWindow : Window
     int _seenVersion = -1;
     long _lastFrame = Stopwatch.GetTimestamp();
     long _lastProcCheck;
-    bool _iperfRunning, _closeAfterStop, _installing, _syncingDuration;
+    bool _iperfRunning, _closeAfterStop, _confirmingClose, _closed, _installing, _syncingDuration;
     StatusKind _status = StatusKind.Idle;
 
     double _targetMbps, _shownMbps = double.NaN;
     double _targetBar, _shownBar;
     bool _hasData;
+
+    // Designer only.
+    public MainWindow() : this(new IperfLog(""), new AppSettings(), new()) { }
 
     public MainWindow(IperfLog log, AppSettings settings, Dictionary<string, string> opts)
     {
@@ -43,12 +46,13 @@ public partial class MainWindow : Window
 
         // Chart range
         double range = opts.TryGetValue("range", out var r) && double.TryParse(r, out double rv) ? rv : settings.ChartRangeSec;
-        foreach (RadioButton rb in RangePanel.Children)
+        foreach (var rb in RangePanel.Children.OfType<RadioButton>())
         {
-            if (double.Parse((string)rb.Tag) == range) rb.IsChecked = true;
-            rb.Checked += (s, _) =>
+            if (double.Parse((string)rb.Tag!) == range) rb.IsChecked = true;
+            rb.IsCheckedChanged += (_, _) =>
             {
-                Chart.WindowSec = _settings.ChartRangeSec = double.Parse((string)((RadioButton)s!).Tag);
+                if (rb.IsChecked != true) return;
+                Chart.WindowSec = _settings.ChartRangeSec = double.Parse((string)rb.Tag!);
                 _settings.Save();
             };
         }
@@ -57,58 +61,59 @@ public partial class MainWindow : Window
         // Test controls
         StreamsBox.Text = settings.Streams.ToString();
         SetDurationUi(settings.DurationSec);
-        foreach (RadioButton rb in DurationPanel.Children)
-            rb.Checked += (s, _) =>
+        foreach (var rb in DurationPanel.Children.OfType<RadioButton>())
+            rb.IsCheckedChanged += (_, _) =>
             {
-                if (_syncingDuration) return;
-                SetDurationUi(int.Parse((string)((RadioButton)s!).Tag));
+                if (_syncingDuration || rb.IsChecked != true) return;
+                SetDurationUi(int.Parse((string)rb.Tag!));
             };
         DurationBox.TextChanged += (_, _) =>
         {
             if (_syncingDuration) return;
             _syncingDuration = true;
             Durations.TryParse(DurationBox.Text, out int sec);
-            foreach (RadioButton rb in DurationPanel.Children) rb.IsChecked = (string)rb.Tag == sec.ToString();
+            foreach (var rb in DurationPanel.Children.OfType<RadioButton>()) rb.IsChecked = (string)rb.Tag! == sec.ToString();
             _syncingDuration = false;
         };
         (settings.Download ? DownBtn : UpBtn).IsChecked = true;
         UpdateServerChip();
 
-        ServerBtn.Click += (_, _) => ChooseServer();
-        SettingsBtn.Click += (_, _) => OpenSettings();
+        ServerBtn.Click += (_, _) => _ = ChooseServerAsync();
+        SettingsBtn.Click += (_, _) => _ = OpenSettingsAsync();
         RunBtn.Click += (_, _) => ToggleRun();
         DownloadIperfBtn.Click += (_, _) => _ = DownloadIperfAsync();
-        LocateIperfBtn.Click += (_, _) => LocateIperf();
-        OpenBtn.Click += (_, _) => OpenLog();
-        LogsBtn.Click += (_, _) => OpenLogsFolder();
-        _runner.MessageChanged += _ => Dispatcher.BeginInvoke(UpdatePanel);
+        LocateIperfBtn.Click += (_, _) => _ = LocateIperfAsync();
+        OpenBtn.Click += (_, _) => _ = OpenLogAsync();
+        LogsBtn.Click += (_, _) => _ = OpenLogsFolderAsync();
+        _runner.MessageChanged += _ => Dispatcher.UIThread.Post(UpdatePanel);
 
         KeyDown += OnKey;
-        Drop += (_, e) =>
+        AddHandler(DragDrop.DropEvent, (_, e) =>
         {
-            if (!_runner.IsRunning && e.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } files) _log.SetPath(files[0]);
-        };
+            if (_runner.IsRunning) return;
+            if (e.DataTransfer.TryGetFiles() is { Length: > 0 } files && files[0].TryGetLocalPath() is { } p) _log.SetPath(p);
+        });
 
         if (opts.TryGetValue("trace", out var tracePath))
             ConsoleControl.Trace = m => File.AppendAllText(tracePath, $"{DateTime.Now:HH:mm:ss.fff} {m}{Environment.NewLine}");
 
-        SourceInitialized += (_, _) => { UseDarkTitleBar(); FitToScreen(); };
-        Loaded += (_, _) =>
+        Opened += (_, _) =>
         {
+            FitToScreen();
             RefreshIperf();
             _ = Task.Run(PollLoop);
-            CompositionTarget.Rendering += OnFrame;
+            RequestAnimationFrame(OnFrame);
             if (_opts.ContainsKey("start")) ToggleRun();
             if (_opts.TryGetValue("stop-after", out var ms) && int.TryParse(ms, out int stopMs))
-                _ = Task.Delay(stopMs).ContinueWith(_ => Dispatcher.Invoke(_runner.Stop));
+                _ = Task.Delay(stopMs).ContinueWith(_ => Dispatcher.UIThread.Post(_runner.Stop));
             if (_opts.TryGetValue("snapshot", out var png)) _ = SnapshotAsync(png);
             if (_opts.TryGetValue("open", out var dialog))
-                Dispatcher.BeginInvoke(dialog == "settings" ? OpenSettings : ChooseServer);
+                Dispatcher.UIThread.Post(() => _ = dialog == "settings" ? OpenSettingsAsync() : ChooseServerAsync());
         };
         Closing += OnClosing;
         Closed += (_, _) =>
         {
-            CompositionTarget.Rendering -= OnFrame;
+            _closed = true;
             _cts.Cancel();
         };
     }
@@ -121,22 +126,25 @@ public partial class MainWindow : Window
         if (_installing) return;
         if (_iperf == null)
         {
-            NoticeText.Text = string.IsNullOrWhiteSpace(_settings.IperfPath)
-                ? "iperf3 isn't installed (or not where this app can find it). Download the latest Windows build, or point to an iperf3.exe you already have."
-                : $"iperf3 was not found at {_settings.IperfPath}. Download it, or locate it again.";
-            NoticeButtons.Visibility = Visibility.Visible;
-            Notice.Visibility = Visibility.Visible;
+            NoticeText.Text = !string.IsNullOrWhiteSpace(_settings.IperfPath)
+                ? $"iperf3 was not found at {_settings.IperfPath}. " + (IperfTool.CanInstall ? "Download it, or locate it again." : "Install it, or locate it again.")
+                : IperfTool.CanInstall
+                    ? "iperf3 isn't installed (or not where this app can find it). Download the latest Windows build, or point to an iperf3.exe you already have."
+                    : $"iperf3 isn't installed (or not on your PATH): {IperfTool.InstallHint}. Or point to an iperf3 you already have.";
+            DownloadIperfBtn.IsVisible = IperfTool.CanInstall;
+            NoticeButtons.IsVisible = true;
+            Notice.IsVisible = true;
         }
-        else Notice.Visibility = Visibility.Collapsed;
+        else Notice.IsVisible = false;
         UpdateRunButton();
     }
 
     async Task DownloadIperfAsync()
     {
-        if (_installing) return;
+        if (_installing || !IperfTool.CanInstall) return;
         _installing = true;
-        NoticeButtons.Visibility = Visibility.Collapsed;
-        Notice.Visibility = Visibility.Visible;
+        NoticeButtons.IsVisible = false;
+        Notice.IsVisible = true;
         var progress = new Progress<string>(m => NoticeText.Text = m);
         try
         {
@@ -154,17 +162,26 @@ public partial class MainWindow : Window
         }
     }
 
-    void LocateIperf()
+    async Task LocateIperfAsync()
     {
-        var dlg = new Microsoft.Win32.OpenFileDialog
-        {
-            Title = "Locate iperf3.exe",
-            Filter = "iperf3.exe|iperf3.exe|Programs (*.exe)|*.exe",
-        };
-        if (dlg.ShowDialog(this) != true) return;
-        _settings.IperfPath = dlg.FileName;
+        if (await PickIperfAsync(this) is not { } path) return;
+        _settings.IperfPath = path;
         _settings.Save();
         RefreshIperf();
+    }
+
+    /// <summary>File picker for the iperf3 program; returns its path or null.</summary>
+    internal static async Task<string?> PickIperfAsync(TopLevel owner)
+    {
+        var files = await owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = $"Locate {IperfTool.ExeName}",
+            AllowMultiple = false,
+            FileTypeFilter = OperatingSystem.IsWindows()
+                ? [new FilePickerFileType("iperf3.exe") { Patterns = ["iperf3.exe"] }, new FilePickerFileType("Programs") { Patterns = ["*.exe"] }]
+                : null,
+        });
+        return files.Count > 0 ? files[0].TryGetLocalPath() : null;
     }
 
     // ---- running tests ----------------------------------------------------------------------
@@ -173,7 +190,7 @@ public partial class MainWindow : Window
     {
         _syncingDuration = true;
         DurationBox.Text = Durations.Format(seconds);
-        foreach (RadioButton rb in DurationPanel.Children) rb.IsChecked = (string)rb.Tag == seconds.ToString();
+        foreach (var rb in DurationPanel.Children.OfType<RadioButton>()) rb.IsChecked = (string)rb.Tag! == seconds.ToString();
         _syncingDuration = false;
     }
 
@@ -211,7 +228,7 @@ public partial class MainWindow : Window
     /// <summary>Copies the control bar into the settings; returns an error message or null.</summary>
     string? ReadTestControls()
     {
-        if (!int.TryParse(StreamsBox.Text.Trim(), out int streams)) return "Streams must be a whole number";
+        if (!int.TryParse((StreamsBox.Text ?? "").Trim(), out int streams)) return "Streams must be a whole number";
         if (!Durations.TryParse(DurationBox.Text, out int dur)) return "Duration must look like 90, 45s, 5m, 1h30m or 24h (max 24h)";
         _settings.Streams = streams;
         _settings.DurationSec = dur;
@@ -228,7 +245,7 @@ public partial class MainWindow : Window
         {
             _runnerHint = problem;
             UpdatePanel();
-            if (string.IsNullOrWhiteSpace(_settings.Server)) ChooseServer();
+            if (string.IsNullOrWhiteSpace(_settings.Server)) await ChooseServerAsync();
             return;
         }
         _runnerHint = "";
@@ -249,34 +266,44 @@ public partial class MainWindow : Window
 
     string _runnerHint = "";
 
-    void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
+    void OnClosing(object? sender, WindowClosingEventArgs e)
     {
         SaveControlsQuietly();
         if (!_runner.IsRunning) return;
-        if (!_opts.ContainsKey("snapshot") && !_closeAfterStop)
-        {
-            var answer = MessageBox.Show(this, "A speed test is still running.\n\nStop it and close the dashboard?",
-                "iperf3 Dashboard", MessageBoxButton.OKCancel, MessageBoxImage.Question);
-            if (answer != MessageBoxResult.OK) { e.Cancel = true; return; }
-        }
         e.Cancel = true; // stop cleanly first (frees the server port), close when the runner returns
-        _closeAfterStop = true;
-        _runner.Stop();
+        if (_closeAfterStop || _confirmingClose) return;
+        if (_opts.ContainsKey("snapshot")) { _closeAfterStop = true; _runner.Stop(); return; }
+        _ = ConfirmCloseAsync();
+    }
+
+    async Task ConfirmCloseAsync()
+    {
+        _confirmingClose = true;
+        try
+        {
+            bool ok = await ConfirmDialog.ShowAsync(this, "iperf3 Dashboard",
+                "A speed test is still running.\n\nStop it and close the dashboard?", "Stop and close");
+            if (!ok) return;
+            _closeAfterStop = true;
+            if (_runner.IsRunning) _runner.Stop();
+            else Close();
+        }
+        finally { _confirmingClose = false; }
     }
 
     void SaveControlsQuietly()
     {
         if (_runner.IsRunning) return;
-        if (int.TryParse(StreamsBox.Text.Trim(), out int st) && st is >= 1 and <= 128) _settings.Streams = st;
+        if (int.TryParse((StreamsBox.Text ?? "").Trim(), out int st) && st is >= 1 and <= 128) _settings.Streams = st;
         if (Durations.TryParse(DurationBox.Text, out int d)) _settings.DurationSec = d;
         _settings.Download = DownBtn.IsChecked == true;
         _settings.Save();
     }
 
-    void ChooseServer()
+    async Task ChooseServerAsync()
     {
-        var dlg = new ServerPickerWindow(_settings) { Owner = this };
-        if (dlg.ShowDialog() != true) return;
+        var dlg = new ServerPickerWindow(_settings);
+        if (!await dlg.ShowDialog<bool>(this)) return;
         _settings.Server = dlg.ChosenHost;
         _settings.Ports = dlg.ChosenPorts;
         _settings.ServerLabel = dlg.ChosenLabel;
@@ -288,10 +315,10 @@ public partial class MainWindow : Window
         UpdatePanel();
     }
 
-    void OpenSettings()
+    async Task OpenSettingsAsync()
     {
-        var dlg = new SettingsWindow(_settings) { Owner = this };
-        if (dlg.ShowDialog() != true) return;
+        var dlg = new SettingsWindow(_settings);
+        if (!await dlg.ShowDialog<bool>(this)) return;
         _settings.Save();
         Chart.PlanMbps = _settings.PlanMbps;
         RefreshIperf();
@@ -310,8 +337,12 @@ public partial class MainWindow : Window
         }
     }
 
-    void OnFrame(object? sender, EventArgs e)
+    /// <summary>Runs once per display frame while the window is open.</summary>
+    void OnFrame(TimeSpan _)
     {
+        if (_closed) return;
+        RequestAnimationFrame(OnFrame);
+
         long now = Stopwatch.GetTimestamp();
         double dt = Math.Min(0.1, (now - _lastFrame) / (double)Stopwatch.Frequency);
         _lastFrame = now;
@@ -340,7 +371,7 @@ public partial class MainWindow : Window
             SetText(CurMBs, (_shownMbps / 8).ToString("0.0"));
         }
         _shownBar += (_targetBar - _shownBar) * k;
-        double barW = Math.Max(0, Math.Min(1, _shownBar)) * PlanTrack.ActualWidth;
+        double barW = Math.Max(0, Math.Min(1, _shownBar)) * PlanTrack.Bounds.Width;
         if (Math.Abs(PlanBar.Width - barW) > 0.25) PlanBar.Width = barW;
 
         StatusDot.Opacity = _status == StatusKind.Live
@@ -394,7 +425,7 @@ public partial class MainWindow : Window
         StatusText.Foreground = statusBrush;
         ServerText.Text = server;
         FooterText.Text = footer;
-        FooterText.ToolTip = _log.Path;
+        ToolTip.SetTip(FooterText, _log.Path.Length > 0 ? _log.Path : null);
         HeroCaption.Text = status.Kind is StatusKind.Live or StatusKind.Warming or StatusKind.Stalled
             ? "CURRENT SPEED" : "LAST SECOND";
         DataCaption.Text = reverse || count == 0 ? "DOWNLOADED" : "UPLOADED";
@@ -409,7 +440,7 @@ public partial class MainWindow : Window
             CurMbps.Text = CurMBs.Text = "--";
             CurMbps.Foreground = White;
             PlanText.Text = s.HasPlan ? $"Plan: {s.PlanMbps:N0} Mbps" : "Set your plan speed in Settings to compare against it";
-            PlanTrack.Visibility = s.HasPlan ? Visibility.Visible : Visibility.Collapsed;
+            PlanTrack.IsVisible = s.HasPlan;
             foreach (var tb in new[] { AvgVal, L60Val, MinVal, MaxVal, DataVal, TimeVal, LowVal, DipVal }) tb.Text = "--";
             foreach (var tb in new[] { AvgSub, L60Sub, MinSub, MaxSub, DataSub, TimeSub, LowSub, DipSub }) tb.Text = "";
             return;
@@ -423,7 +454,7 @@ public partial class MainWindow : Window
             var tone = last >= s.LowMbps ? Green : last >= s.DipMbps ? Amber : Red;
             CurMbps.Foreground = tone;
             PlanBar.Background = tone;
-            PlanTrack.Visibility = Visibility.Visible;
+            PlanTrack.IsVisible = true;
             PlanText.Text = $"{pct:P0} of your {s.PlanMbps:N0} Mbps plan";
             LowVal.Text = $"{(double)low / count:P1}";
             LowSub.Text = $"{low:N0} s under {s.LowMbps:N0} Mbps";
@@ -434,7 +465,7 @@ public partial class MainWindow : Window
         {
             _targetBar = 0;
             CurMbps.Foreground = Blue;
-            PlanTrack.Visibility = Visibility.Collapsed;
+            PlanTrack.IsVisible = false;
             PlanText.Text = "Set your plan speed in Settings to compare against it";
             LowVal.Text = DipVal.Text = "--";
             LowSub.Text = DipSub.Text = "set your plan in Settings";
@@ -464,16 +495,16 @@ public partial class MainWindow : Window
 
     // ---- misc UI ----------------------------------------------------------------------------
 
-    void OnKey(object sender, KeyEventArgs e)
+    void OnKey(object? sender, KeyEventArgs e)
     {
         if (e.Key == Key.F5) { ToggleRun(); e.Handled = true; return; }
-        if (Keyboard.Modifiers == ModifierKeys.Control)
+        if (e.KeyModifiers == KeyModifiers.Control)
         {
-            if (e.Key == Key.O && !_runner.IsRunning) OpenLog();
-            else if (e.Key == Key.OemComma && !_runner.IsRunning) OpenSettings();
+            if (e.Key == Key.O && !_runner.IsRunning) _ = OpenLogAsync();
+            else if (e.Key == Key.OemComma && !_runner.IsRunning) _ = OpenSettingsAsync();
             return;
         }
-        if (Keyboard.FocusedElement is TextBox) return;
+        if (FocusManager?.GetFocusedElement() is TextBox) return;
         int idx = e.Key switch
         {
             Key.D1 or Key.NumPad1 => 0, Key.D2 or Key.NumPad2 => 1, Key.D3 or Key.NumPad3 => 2,
@@ -483,21 +514,28 @@ public partial class MainWindow : Window
         if (idx >= 0) ((RadioButton)RangePanel.Children[idx]).IsChecked = true;
     }
 
-    void OpenLog()
+    async Task OpenLogAsync()
     {
-        var dlg = new Microsoft.Win32.OpenFileDialog
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
             Title = "Open iperf3 log",
-            Filter = "iperf3 logs (*.txt;*.log)|*.txt;*.log|All files (*.*)|*.*",
-            InitialDirectory = Directory.Exists(_settings.EffectiveLogsFolder) ? _settings.EffectiveLogsFolder : null,
-        };
-        if (dlg.ShowDialog(this) == true) _log.SetPath(dlg.FileName);
+            AllowMultiple = false,
+            FileTypeFilter =
+            [
+                new FilePickerFileType("iperf3 logs (*.txt, *.log)") { Patterns = ["*.txt", "*.log"] },
+                new FilePickerFileType("All files") { Patterns = ["*"] },
+            ],
+            SuggestedStartLocation = Directory.Exists(_settings.EffectiveLogsFolder)
+                ? await StorageProvider.TryGetFolderFromPathAsync(_settings.EffectiveLogsFolder)
+                : null,
+        });
+        if (files.Count > 0 && files[0].TryGetLocalPath() is { } path) _log.SetPath(path);
     }
 
-    void OpenLogsFolder()
+    async Task OpenLogsFolderAsync()
     {
         Directory.CreateDirectory(_settings.EffectiveLogsFolder);
-        Process.Start(new ProcessStartInfo(_settings.EffectiveLogsFolder) { UseShellExecute = true });
+        await Launcher.LaunchDirectoryInfoAsync(new DirectoryInfo(_settings.EffectiveLogsFolder));
     }
 
     /// <summary>Test/doc aid: --snapshot out.png [--delay ms] renders the window to a PNG and closes.</summary>
@@ -506,14 +544,13 @@ public partial class MainWindow : Window
         int delay = _opts.TryGetValue("delay", out var d) ? int.Parse(d) : 2500;
         await Task.Delay(delay);
         Window target = OwnedWindows.Count > 0 ? OwnedWindows[0] : this;
-        var root = (FrameworkElement)VisualTreeHelper.GetChild(target, 0);
-        double scale = VisualTreeHelper.GetDpi(target).DpiScaleX;
-        var bmp = new RenderTargetBitmap((int)(root.ActualWidth * scale), (int)(root.ActualHeight * scale),
-            96 * scale, 96 * scale, PixelFormats.Pbgra32);
-        bmp.Render(root);
-        var enc = new PngBitmapEncoder();
-        enc.Frames.Add(BitmapFrame.Create(bmp));
-        await using (var fs = File.Create(png)) enc.Save(fs);
+        double scale = target.RenderScaling;
+        var size = new PixelSize((int)(target.Bounds.Width * scale), (int)(target.Bounds.Height * scale));
+        using (var bmp = new RenderTargetBitmap(size, new Vector(96 * scale, 96 * scale)))
+        {
+            bmp.Render(target);
+            bmp.Save(png, PngBitmapEncoderOptions.Default);
+        }
         if (target != this) target.Close();
         Close();
     }
@@ -521,32 +558,17 @@ public partial class MainWindow : Window
     /// <summary>Shrinks the window to the screen's work area (minus the taskbar) and centres it there.</summary>
     void FitToScreen()
     {
-        var area = SystemParameters.WorkArea;
-        Width = Math.Min(Width, area.Width - 16);
-        Height = Math.Min(Height, area.Height - 16);
+        if (Screens.ScreenFromWindow(this) is not { } screen) return;
+        double scale = screen.Scaling;
+        var area = screen.WorkingArea;
+        double areaW = area.Width / scale, areaH = area.Height / scale;
+        if (Width <= areaW - 16 && Height <= areaH - 16) return;
+        Width = Math.Min(Width, areaW - 16);
+        Height = Math.Min(Height, areaH - 16);
         MinWidth = Math.Min(MinWidth, Width);
         MinHeight = Math.Min(MinHeight, Height);
-        Left = area.Left + (area.Width - Width) / 2;
-        Top = area.Top + (area.Height - Height) / 2;
+        Position = new PixelPoint(area.X + (int)((area.Width - Width * scale) / 2), area.Y + (int)((area.Height - Height * scale) / 2));
     }
 
-    [DllImport("dwmapi.dll")]
-    static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
-
-    internal static void UseDarkTitleBar(Window w)
-    {
-        var hwnd = new WindowInteropHelper(w).Handle;
-        int on = 1;
-        if (DwmSetWindowAttribute(hwnd, 20, ref on, sizeof(int)) != 0)
-            DwmSetWindowAttribute(hwnd, 19, ref on, sizeof(int)); // pre-20H1 attribute id
-    }
-
-    void UseDarkTitleBar() => UseDarkTitleBar(this);
-
-    static Brush Frozen(string hex)
-    {
-        var b = (Brush)new BrushConverter().ConvertFromString(hex)!;
-        b.Freeze();
-        return b;
-    }
+    static IBrush Solid(string hex) => new ImmutableSolidColorBrush(Color.Parse(hex));
 }

@@ -1,7 +1,9 @@
 using System.Globalization;
-using System.Windows;
-using System.Windows.Input;
-using System.Windows.Media;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Media;
+using Avalonia.Media.Immutable;
 
 namespace IperfDash;
 
@@ -9,36 +11,36 @@ namespace IperfDash;
 /// Throughput chart drawn straight into a DrawingContext. Redrawn on the compositor's frame clock only while
 /// something moves (live scroll, new point growing in, axis easing, hover), so it never flickers or busy-loops.
 /// </summary>
-public sealed class ChartView : FrameworkElement
+public sealed class ChartView : Control
 {
     readonly record struct Pt(double T, double V, double Lo, double Hi);
 
     static readonly Color Accent = Color.FromRgb(0x4C, 0xC2, 0xFF);
-    static readonly Brush GridBrush = Frozen(new SolidColorBrush(Color.FromRgb(0x23, 0x28, 0x33)));
-    static readonly Brush LabelBrush = Frozen(new SolidColorBrush(Color.FromRgb(0x7D, 0x86, 0x94)));
-    static readonly Brush TextBrush = Frozen(new SolidColorBrush(Color.FromRgb(0xE6, 0xE8, 0xEB)));
-    static readonly Brush AmberBrush = Frozen(new SolidColorBrush(Color.FromRgb(0xF5, 0xA5, 0x24)));
-    static readonly Brush BandBrush = Frozen(new SolidColorBrush(Color.FromArgb(0x30, 0x4C, 0xC2, 0xFF)));
-    static readonly Brush GlowBrush = Frozen(new SolidColorBrush(Color.FromArgb(0x40, 0x4C, 0xC2, 0xFF)));
-    static readonly Brush AccentBrush = Frozen(new SolidColorBrush(Accent));
-    static readonly Brush TipBg = Frozen(new SolidColorBrush(Color.FromArgb(0xF2, 0x1C, 0x22, 0x2B)));
-    static readonly Brush AreaBrush = Frozen(new LinearGradientBrush(
-        new GradientStopCollection
-        {
-            new(Color.FromArgb(0x70, 0x4C, 0xC2, 0xFF), 0),
-            new(Color.FromArgb(0x08, 0x4C, 0xC2, 0xFF), 1),
-        }, new Point(0, 0), new Point(0, 1)));
+    static readonly IImmutableBrush GridBrush = Solid(Color.FromRgb(0x23, 0x28, 0x33));
+    static readonly IBrush LabelBrush = Solid(Color.FromRgb(0x7D, 0x86, 0x94));
+    static readonly IBrush TextBrush = Solid(Color.FromRgb(0xE6, 0xE8, 0xEB));
+    static readonly IImmutableBrush AmberBrush = Solid(Color.FromRgb(0xF5, 0xA5, 0x24));
+    static readonly IBrush BandBrush = Solid(Color.FromArgb(0x30, 0x4C, 0xC2, 0xFF));
+    static readonly IBrush GlowBrush = Solid(Color.FromArgb(0x40, 0x4C, 0xC2, 0xFF));
+    static readonly IImmutableBrush AccentBrush = Solid(Accent);
+    static readonly IBrush TipBg = Solid(Color.FromArgb(0xF2, 0x1C, 0x22, 0x2B));
+    static readonly IBrush AreaBrush = new ImmutableLinearGradientBrush(
+        [
+            new ImmutableGradientStop(0, Color.FromArgb(0x70, 0x4C, 0xC2, 0xFF)),
+            new ImmutableGradientStop(1, Color.FromArgb(0x08, 0x4C, 0xC2, 0xFF)),
+        ],
+        startPoint: new RelativePoint(0, 0, RelativeUnit.Relative),
+        endPoint: new RelativePoint(0, 1, RelativeUnit.Relative));
 
-    static readonly Pen GridPen = FrozenPen(GridBrush, 1);
-    static readonly Pen LinePen = FrozenPen(AccentBrush, 2, round: true);
-    static readonly Pen PlanPen = FrozenPen(AmberBrush, 1.2, dash: new DoubleCollection { 5, 4 });
-    static readonly Pen CrossPen = FrozenPen(new SolidColorBrush(Color.FromArgb(0x70, 0xE6, 0xE8, 0xEB)), 1);
-    static readonly Pen TipPen = FrozenPen(new SolidColorBrush(Color.FromRgb(0x30, 0x37, 0x44)), 1);
+    static readonly IPen GridPen = MakePen(GridBrush, 1);
+    static readonly IPen LinePen = MakePen(AccentBrush, 2, round: true);
+    static readonly IPen PlanPen = MakePen(AmberBrush, 1.2, dash: [5, 4]);
+    static readonly IPen CrossPen = MakePen(Solid(Color.FromArgb(0x70, 0xE6, 0xE8, 0xEB)), 1);
+    static readonly IPen TipPen = MakePen(Solid(Color.FromRgb(0x30, 0x37, 0x44)), 1);
 
-    static readonly Typeface Face = new(new FontFamily("Segoe UI Variable Text, Segoe UI"), FontStyles.Normal,
-        FontWeights.Normal, FontStretches.Normal);
-    static readonly Typeface FaceBold = new(new FontFamily("Segoe UI Variable Text, Segoe UI"), FontStyles.Normal,
-        FontWeights.SemiBold, FontStretches.Normal);
+    static readonly FontFamily Font = new("Segoe UI Variable Text, Segoe UI");
+    static readonly Typeface Face = new(Font, FontStyle.Normal, FontWeight.Normal);
+    static readonly Typeface FaceBold = new(Font, FontStyle.Normal, FontWeight.SemiBold);
 
     readonly List<Pt> _pts = new();
     double _windowSec = 300;
@@ -68,25 +70,25 @@ public sealed class ChartView : FrameworkElement
     public ChartView()
     {
         ClipToBounds = true;
-        SnapsToDevicePixels = true;
-        RenderOptions.SetEdgeMode(this, EdgeMode.Unspecified);
     }
 
-    protected override void OnMouseMove(MouseEventArgs e)
+    protected override void OnPointerMoved(PointerEventArgs e)
     {
+        base.OnPointerMoved(e);
         _hover = e.GetPosition(this);
         InvalidateVisual();
     }
 
-    protected override void OnMouseLeave(MouseEventArgs e)
+    protected override void OnPointerExited(PointerEventArgs e)
     {
+        base.OnPointerExited(e);
         _hover = null;
         InvalidateVisual();
     }
 
-    protected override void OnRenderSizeChanged(SizeChangedInfo info)
+    protected override void OnSizeChanged(SizeChangedEventArgs e)
     {
-        base.OnRenderSizeChanged(info);
+        base.OnSizeChanged(e);
         _dirty = true;
     }
 
@@ -118,13 +120,13 @@ public sealed class ChartView : FrameworkElement
     static bool IsLive(IperfLog l) =>
         l.State == RunState.Running && l.LastSampleTicks != 0 && (DateTime.UtcNow - l.LastGrowthUtc).TotalSeconds < 5;
 
-    protected override void OnRender(DrawingContext dc)
+    public override void Render(DrawingContext dc)
     {
-        var size = RenderSize;
+        var size = Bounds.Size;
         dc.DrawRectangle(Brushes.Transparent, null, new Rect(size)); // hit-testing surface for hover
         if (Log == null) return;
 
-        double dip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+        const double dip = 1; // Avalonia scales text with the rest of the visual tree
         const double padL = 52, padR = 56, padT = 10, padB = 26;
         var plot = new Rect(padL, padT, Math.Max(0, size.Width - padL - padR), Math.Max(0, size.Height - padT - padB));
         if (plot.Width < 60 || plot.Height < 50) return;
@@ -250,42 +252,43 @@ public sealed class ChartView : FrameworkElement
         }
 
         // ---- data ----
-        dc.PushClip(new RectangleGeometry(new Rect(plot.Left, plot.Top - 4, plot.Width + 1, plot.Height + 4)));
-        if (_pts.Count >= 2)
+        using (dc.PushClip(new Rect(plot.Left, plot.Top - 4, plot.Width + 1, plot.Height + 4)))
         {
-            if (bucketed)
+            if (_pts.Count >= 2)
             {
-                var band = new StreamGeometry();
-                using (var g = band.Open())
+                if (bucketed)
                 {
-                    g.BeginFigure(new Point(X(_pts[0].T), Y(_pts[0].Hi)), true, true);
-                    for (int i = 1; i < _pts.Count; i++) g.LineTo(new Point(X(_pts[i].T), Y(_pts[i].Hi)), false, false);
-                    for (int i = _pts.Count - 1; i >= 0; i--) g.LineTo(new Point(X(_pts[i].T), Y(_pts[i].Lo)), false, false);
+                    var band = new StreamGeometry();
+                    using (var g = band.Open())
+                    {
+                        g.BeginFigure(new Point(X(_pts[0].T), Y(_pts[0].Hi)), true);
+                        for (int i = 1; i < _pts.Count; i++) g.LineTo(new Point(X(_pts[i].T), Y(_pts[i].Hi)));
+                        for (int i = _pts.Count - 1; i >= 0; i--) g.LineTo(new Point(X(_pts[i].T), Y(_pts[i].Lo)));
+                        g.EndFigure(true);
+                    }
+                    dc.DrawGeometry(BandBrush, null, band);
                 }
-                band.Freeze();
-                dc.DrawGeometry(BandBrush, null, band);
-            }
 
-            var area = new StreamGeometry();
-            using (var g = area.Open())
-            {
-                g.BeginFigure(new Point(X(_pts[0].T), plot.Bottom), true, true);
-                foreach (var p in _pts) g.LineTo(new Point(X(p.T), Y(p.V)), false, true);
-                g.LineTo(new Point(X(_pts[^1].T), plot.Bottom), false, false);
-            }
-            area.Freeze();
-            dc.DrawGeometry(AreaBrush, null, area);
+                var area = new StreamGeometry();
+                using (var g = area.Open())
+                {
+                    g.BeginFigure(new Point(X(_pts[0].T), plot.Bottom), true);
+                    foreach (var p in _pts) g.LineTo(new Point(X(p.T), Y(p.V)));
+                    g.LineTo(new Point(X(_pts[^1].T), plot.Bottom));
+                    g.EndFigure(true);
+                }
+                dc.DrawGeometry(AreaBrush, null, area);
 
-            var line = new StreamGeometry();
-            using (var g = line.Open())
-            {
-                g.BeginFigure(new Point(X(_pts[0].T), Y(_pts[0].V)), false, false);
-                for (int i = 1; i < _pts.Count; i++) g.LineTo(new Point(X(_pts[i].T), Y(_pts[i].V)), true, true);
+                var line = new StreamGeometry();
+                using (var g = line.Open())
+                {
+                    g.BeginFigure(new Point(X(_pts[0].T), Y(_pts[0].V)), false);
+                    for (int i = 1; i < _pts.Count; i++) g.LineTo(new Point(X(_pts[i].T), Y(_pts[i].V)));
+                    g.EndFigure(false);
+                }
+                dc.DrawGeometry(null, LinePen, line);
             }
-            line.Freeze();
-            dc.DrawGeometry(null, LinePen, line);
         }
-        dc.Pop();
 
         if (_pts.Count > 0 && live)
         {
@@ -322,7 +325,7 @@ public sealed class ChartView : FrameworkElement
             double hgt = 14 + f1.Height + (f2 != null ? f2.Height + 2 : 0) + f3.Height + 2;
             double bx = x + 14 + w > plot.Right ? x - 14 - w : x + 14;
             double by = Math.Clamp(y - hgt / 2, plot.Top, plot.Bottom - hgt);
-            dc.DrawRoundedRectangle(TipBg, TipPen, new Rect(bx, by, w, hgt), 8, 8);
+            dc.DrawRectangle(TipBg, TipPen, new Rect(bx, by, w, hgt), 8, 8);
             double ty = by + 7;
             dc.DrawText(f1, new Point(bx + 11, ty)); ty += f1.Height + 2;
             if (f2 != null) { dc.DrawText(f2, new Point(bx + 11, ty)); ty += f2.Height + 2; }
@@ -332,27 +335,24 @@ public sealed class ChartView : FrameworkElement
 
     enum HAlign { Left, Center, Right }
 
-    static void DrawText(DrawingContext dc, string s, double x, double yCenter, Brush b, double size, double dip, HAlign a)
+    static void DrawText(DrawingContext dc, string s, double x, double yCenter, IBrush b, double size, double dip, HAlign a)
     {
         var ft = Text(s, b, size, dip);
         double left = a switch { HAlign.Right => x - ft.Width, HAlign.Center => x - ft.Width / 2, _ => x };
         dc.DrawText(ft, new Point(left, yCenter - ft.Height / 2));
     }
 
-    static FormattedText Text(string s, Brush b, double size, double dip, Typeface? face = null) =>
-        new(s, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, face ?? Face, size, b, dip);
+    static FormattedText Text(string s, IBrush b, double size, double dip, Typeface? face = null) =>
+        new(s, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, face ?? Face, size * dip, b);
 
     static double Snap(double v) => Math.Round(v) + 0.5;
     static double Ease(double p) { p = Math.Clamp(p, 0, 1); return 1 - Math.Pow(1 - p, 3); }
 
-    static T Frozen<T>(T f) where T : Freezable { f.Freeze(); return f; }
+    static IImmutableBrush Solid(Color c) => new ImmutableSolidColorBrush(c);
 
-    static Pen FrozenPen(Brush b, double w, bool round = false, DoubleCollection? dash = null)
-    {
-        var p = new Pen(b, w);
-        if (round) { p.LineJoin = PenLineJoin.Round; p.StartLineCap = p.EndLineCap = PenLineCap.Round; }
-        if (dash != null) p.DashStyle = new DashStyle(dash, 0);
-        p.Freeze();
-        return p;
-    }
+    static IPen MakePen(IImmutableBrush b, double w, bool round = false, double[]? dash = null) =>
+        new ImmutablePen(b, w,
+            dash != null ? new ImmutableDashStyle(dash, 0) : null,
+            round ? PenLineCap.Round : PenLineCap.Flat,
+            round ? PenLineJoin.Round : PenLineJoin.Miter);
 }

@@ -1,0 +1,58 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:core="clr-namespace:IperfDash;assembly=IperfDash.Core"
+        x:Class="IperfDash.ServerPickerWindow"
+        Title="Choose a server" Width="1000" Height="640" MinWidth="720" MinHeight="420"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" UseLayoutRounding="True">
+  <Grid Margin="16,12,16,14" RowDefinitions="Auto,Auto,*,Auto,Auto">
+
+    <DockPanel>
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+        <Button x:Name="ProbeBtn" Classes="ghost" Content="Measure distance" Margin="8,0,0,0"
+                ToolTip.Tip="Ping the servers shown and sort by round-trip time (closest first)" />
+        <Button x:Name="RefreshBtn" Classes="ghost" Content="Refresh list" Margin="8,0,0,0"
+                ToolTip.Tip="Download the list again" />
+      </StackPanel>
+      <TextBox x:Name="SearchBox" Classes="field" ToolTip.Tip="Filter by country, city, provider or host"
+               PlaceholderText="Search country, city, provider or host…  (e.g. &quot;asia&quot;, &quot;SG&quot;, &quot;london ovh&quot;)" />
+    </DockPanel>
+
+    <TextBlock x:Name="StatusText" Grid.Row="1" Classes="sub" Margin="2,8,0,8" />
+
+    <DataGrid x:Name="ServerGrid" Grid.Row="2" IsReadOnly="True" SelectionMode="Single"
+              HeadersVisibility="Column" GridLinesVisibility="None" CanUserResizeColumns="True" CanUserSortColumns="True"
+              x:DataType="core:PublicServer">
+      <DataGrid.Columns>
+        <DataGridTextColumn Header="Region" Binding="{Binding Continent}" Width="100" />
+        <DataGridTextColumn Header="Country" Binding="{Binding Country}" Width="95" />
+        <DataGridTextColumn Header="City" Binding="{Binding Site}" Width="140" />
+        <DataGridTextColumn Header="Provider" Binding="{Binding Provider}" Width="140" />
+        <DataGridTextColumn Header="Host" Binding="{Binding Host}" Width="*" />
+        <DataGridTextColumn Header="Ports" Binding="{Binding Ports}" Width="100" />
+        <DataGridTextColumn Header="Options" Binding="{Binding Options}" Width="95" />
+        <DataGridTextColumn Header="Gbps" Binding="{Binding Speed}" Width="75" />
+        <DataGridTextColumn Header="Distance" Binding="{Binding LatencyText}" SortMemberPath="LatencySort" Width="100" />
+      </DataGrid.Columns>
+    </DataGrid>
+
+    <Border Grid.Row="3" Classes="card" Margin="0,12,0,0" Padding="14,10">
+      <WrapPanel VerticalAlignment="Center">
+        <TextBlock Text="HOST" Classes="fieldLabel" />
+        <TextBox x:Name="HostBox" Classes="field" Width="260" Margin="0,0,18,0"
+                 ToolTip.Tip="Pick a row above, or type any iperf3 server (yours, your ISP's…)" />
+        <TextBlock Text="PORTS" Classes="fieldLabel" />
+        <TextBox x:Name="PortsBox" Classes="field" Width="120" Margin="0,0,18,0"
+                 ToolTip.Tip="One port, a range (5201-5210) or a list (5201,5203). Busy ports are skipped in order." />
+        <TextBlock x:Name="ChosenText" Classes="sub" VerticalAlignment="Center" />
+      </WrapPanel>
+    </Border>
+
+    <DockPanel Grid.Row="4" Margin="0,12,0,0">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+        <Button x:Name="CancelBtn" Classes="ghost" Content="Cancel" IsCancel="True" Margin="0,0,8,0" />
+        <Button x:Name="OkBtn" Classes="primary" Content="Use this server" IsDefault="True" />
+      </StackPanel>
+      <TextBlock x:Name="SourceText" Classes="sub" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+    </DockPanel>
+  </Grid>
+</Window>

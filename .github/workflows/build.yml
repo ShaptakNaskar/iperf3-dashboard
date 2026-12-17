@@ -29,7 +29,7 @@ jobs:
           $version = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') } else { "0.0.0-ci.$env:GITHUB_RUN_NUMBER" }
           $flavors = @(
             @{ Name = 'win-x64';                      SelfContained = 'true'  },  # no .NET install needed
-            @{ Name = 'win-x64-framework-dependent'; SelfContained = 'false' }   # small; needs the .NET 10 Desktop Runtime
+            @{ Name = 'win-x64-framework-dependent'; SelfContained = 'false' }   # smaller; needs the .NET 10 Runtime
           )
           foreach ($f in $flavors) {
             $out = "out/$($f.Name)"
@@ -58,15 +58,17 @@ jobs:
           dotnet-version: 10.0.x
 
       - name: Build
-        run: dotnet build src/IperfDash.Tui/IperfDash.Tui.csproj -c Release
+        run: dotnet build IperfDash.slnx -c Release
 
       - name: Publish
         run: |
           if [ "$GITHUB_REF_TYPE" = tag ]; then version="${GITHUB_REF_NAME#v}"; else version="0.0.0-ci.$GITHUB_RUN_NUMBER"; fi
           out=out/linux-x64
-          dotnet publish src/IperfDash.Tui/IperfDash.Tui.csproj -c Release -r linux-x64 --self-contained true \
-            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
-            -p:EnableCompressionInSingleFile=true -p:DebugType=none "-p:Version=$version" -o "$out"
+          for proj in src/IperfDash.Gui/IperfDash.Gui.csproj src/IperfDash.Tui/IperfDash.Tui.csproj; do
+            dotnet publish "$proj" -c Release -r linux-x64 --self-contained true \
+              -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
+              -p:EnableCompressionInSingleFile=true -p:DebugType=none "-p:Version=$version" -o "$out"
+          done
           cp README.md LICENSE "$out"
           tar -czf "out/iperf3-dashboard-$version-linux-x64.tar.gz" -C "$out" .
 

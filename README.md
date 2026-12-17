@@ -1,7 +1,7 @@
 # iperf3 Dashboard
 
-A live dashboard for [iperf3](https://github.com/esnet/iperf) speed tests: a smooth desktop app for Windows
-(`iperf-dash.exe`) and a matching terminal app for Windows and Linux (`iperf-tui`). Pick a server, press **Start**, and watch your
+A live dashboard for [iperf3](https://github.com/esnet/iperf) speed tests on Windows and Linux: a smooth desktop
+app (`iperf-dash`) and a matching terminal app (`iperf-tui`). Pick a server, press **Start**, and watch your
 throughput in Mbps and MB/s, second by second, for 30 seconds or 24 hours.
 
 ![Dashboard showing a 24-hour test](docs/dashboard.png)
@@ -29,8 +29,8 @@ Get the latest zip from [Releases](https://github.com/ShaptakNaskar/iperf3-dashb
 | File | Use when |
 | --- | --- |
 | `iperf3-dashboard-<version>-win-x64.zip` | You just want it to work (self-contained, no .NET install needed). |
-| `iperf3-dashboard-<version>-win-x64-framework-dependent.zip` | You have the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) and want a tiny download. |
-| `iperf3-dashboard-<version>-linux-x64.tar.gz` | Linux: the terminal app only (self-contained). |
+| `iperf3-dashboard-<version>-win-x64-framework-dependent.zip` | You have the [.NET 10 Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (or newer) and want a smaller download. |
+| `iperf3-dashboard-<version>-linux-x64.tar.gz` | Linux: both apps (self-contained, no .NET install needed). |
 
 Unzip anywhere and run `iperf-dash.exe` (or `iperf-tui.exe` in a terminal). `SHA256SUMS.txt` lists the checksums.
 
@@ -38,11 +38,12 @@ Requires Windows 10 or 11 (x64).
 
 ### Linux
 
-Only the terminal app runs on Linux (the desktop app is WPF, which is Windows-only). Unpack and run it:
+Unpack and run either app:
 
 ```
 tar xzf iperf3-dashboard-<version>-linux-x64.tar.gz
-./iperf-tui
+./iperf-dash      # desktop app
+./iperf-tui       # terminal app
 ```
 
 Install iperf3 from your package manager first (`apt install iperf3`, `dnf install iperf3`, `pacman -S iperf3`…);
@@ -123,7 +124,7 @@ closing the console, then to terminating the process.) If the dashboard itself c
 iperf3 too, so no test is left running unattended.
 
 On Linux none of this is needed: Stop sends iperf3 SIGINT (what Ctrl+C sends), then SIGTERM if it doesn't exit.
-If the terminal app is closed or terminated (SIGTERM, SIGHUP), it stops iperf3 the same way. A hard kill
+If the app is closed or terminated (SIGTERM, SIGHUP), it stops iperf3 the same way. A hard kill
 (`kill -9`) can't be caught, so in that case iperf3 keeps running until its duration ends.
 
 ## Building from source
@@ -136,13 +137,13 @@ cd iperf3-dashboard
 dotnet build IperfDash.slnx -c Release
 ```
 
-On Linux, build just the terminal app: `dotnet build src/IperfDash.Tui -c Release`. (Building the whole solution
-there needs `-p:EnableWindowsTargeting=true`, and the desktop app it produces still only runs on Windows.)
+This works the same on Windows and Linux. The desktop app uses [Avalonia](https://avaloniaui.net), so it runs on
+both.
 
 | Project | What |
 | --- | --- |
 | `src/IperfDash.Core` | Log parser, settings, server list, iperf3 finder/installer, test runner, clean-stop logic |
-| `src/IperfDash.Gui` | WPF desktop app (`iperf-dash.exe`) |
+| `src/IperfDash.Gui` | Avalonia desktop app (`iperf-dash.exe` / `iperf-dash`) |
 | `src/IperfDash.Tui` | Terminal app (`iperf-tui.exe` / `iperf-tui`) |
 
 Single-file publish, as CI does it:
@@ -150,6 +151,7 @@ Single-file publish, as CI does it:
 ```
 dotnet publish src/IperfDash.Gui -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o out
 dotnet publish src/IperfDash.Tui -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o out
+dotnet publish src/IperfDash.Gui -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o out-linux
 dotnet publish src/IperfDash.Tui -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -o out-linux
 ```
 
@@ -166,5 +168,6 @@ window to a PNG and exits; `iperf-tui --once --width 110 --height 34` prints one
 - Windows iperf3 builds by [ar51an/iperf3-win-builds](https://github.com/ar51an/iperf3-win-builds) (Apache-2.0),
   downloaded on request from their releases. They include `cygwin1.dll` (LGPL-3.0); its source is available from
   [cygwin.com](https://cygwin.com).
+- Desktop UI built with [Avalonia](https://github.com/AvaloniaUI/Avalonia) (MIT).
 - Public server list by [iperf3serverlist.net](https://iperf3serverlist.net). Please be considerate with public
   servers: they're shared, and long tests occupy a port others could use.
