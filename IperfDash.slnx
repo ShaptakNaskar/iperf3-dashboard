@@ -1,7 +1,8 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/IperfDash.Core/IperfDash.Core.csproj" />
-    <Project Path="src/IperfDash.Gui/IperfDash.Gui.csproj" />
+    <Project Path="src/IperfDash.Gui.Windows/IperfDash.Gui.Windows.csproj" />
+    <Project Path="src/IperfDash.Gui.Linux/IperfDash.Gui.Linux.csproj" />
     <Project Path="src/IperfDash.Tui/IperfDash.Tui.csproj" />
   </Folder>
 </Solution>

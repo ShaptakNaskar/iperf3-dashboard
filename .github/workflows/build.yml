@@ -29,11 +29,11 @@ jobs:
           $version = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') } else { "0.0.0-ci.$env:GITHUB_RUN_NUMBER" }
           $flavors = @(
             @{ Name = 'win-x64';                      SelfContained = 'true'  },  # no .NET install needed
-            @{ Name = 'win-x64-framework-dependent'; SelfContained = 'false' }   # smaller; needs the .NET 10 Runtime
+            @{ Name = 'win-x64-framework-dependent'; SelfContained = 'false' }   # small; needs the .NET 10 Desktop Runtime
           )
           foreach ($f in $flavors) {
             $out = "out/$($f.Name)"
-            foreach ($proj in 'src/IperfDash.Gui/IperfDash.Gui.csproj', 'src/IperfDash.Tui/IperfDash.Tui.csproj') {
+            foreach ($proj in 'src/IperfDash.Gui.Windows/IperfDash.Gui.Windows.csproj', 'src/IperfDash.Tui/IperfDash.Tui.csproj') {
               dotnet publish $proj -c Release -r win-x64 --self-contained $f.SelfContained `
                 -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
                 -p:EnableCompressionInSingleFile=$($f.SelfContained) -p:DebugType=none "-p:Version=$version" -o $out
@@ -64,7 +64,7 @@ jobs:
         run: |
           if [ "$GITHUB_REF_TYPE" = tag ]; then version="${GITHUB_REF_NAME#v}"; else version="0.0.0-ci.$GITHUB_RUN_NUMBER"; fi
           out=out/linux-x64
-          for proj in src/IperfDash.Gui/IperfDash.Gui.csproj src/IperfDash.Tui/IperfDash.Tui.csproj; do
+          for proj in src/IperfDash.Gui.Linux/IperfDash.Gui.Linux.csproj src/IperfDash.Tui/IperfDash.Tui.csproj; do
             dotnet publish "$proj" -c Release -r linux-x64 --self-contained true \
               -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
               -p:EnableCompressionInSingleFile=true -p:DebugType=none "-p:Version=$version" -o "$out"

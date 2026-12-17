@@ -29,7 +29,7 @@ Get the latest zip from [Releases](https://github.com/ShaptakNaskar/iperf3-dashb
 | File | Use when |
 | --- | --- |
 | `iperf3-dashboard-<version>-win-x64.zip` | You just want it to work (self-contained, no .NET install needed). |
-| `iperf3-dashboard-<version>-win-x64-framework-dependent.zip` | You have the [.NET 10 Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (or newer) and want a smaller download. |
+| `iperf3-dashboard-<version>-win-x64-framework-dependent.zip` | You have the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) (or newer) and want a tiny download. |
 | `iperf3-dashboard-<version>-linux-x64.tar.gz` | Linux: both apps (self-contained, no .NET install needed). |
 
 Unzip anywhere and run `iperf-dash.exe` (or `iperf-tui.exe` in a terminal). `SHA256SUMS.txt` lists the checksums.
@@ -137,21 +137,24 @@ cd iperf3-dashboard
 dotnet build IperfDash.slnx -c Release
 ```
 
-This works the same on Windows and Linux. The desktop app uses [Avalonia](https://avaloniaui.net), so it runs on
-both.
+This builds everything on either Windows or Linux. The desktop app exists twice, as the same app in two UI
+toolkits: WPF for Windows and [Avalonia](https://avaloniaui.net) for Linux. The WPF project also compiles on
+Linux (it just doesn't run there), so one build checks everything. If you're adding a feature, read
+[AGENTS.md](AGENTS.md) first: changes go into both desktop apps together.
 
 | Project | What |
 | --- | --- |
 | `src/IperfDash.Core` | Log parser, settings, server list, iperf3 finder/installer, test runner, clean-stop logic |
-| `src/IperfDash.Gui` | Avalonia desktop app (`iperf-dash.exe` / `iperf-dash`) |
+| `src/IperfDash.Gui.Windows` | Desktop app for Windows, WPF (`iperf-dash.exe`) |
+| `src/IperfDash.Gui.Linux` | Desktop app for Linux, Avalonia (`iperf-dash`) |
 | `src/IperfDash.Tui` | Terminal app (`iperf-tui.exe` / `iperf-tui`) |
 
 Single-file publish, as CI does it:
 
 ```
-dotnet publish src/IperfDash.Gui -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o out
+dotnet publish src/IperfDash.Gui.Windows -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o out
 dotnet publish src/IperfDash.Tui -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o out
-dotnet publish src/IperfDash.Gui -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o out-linux
+dotnet publish src/IperfDash.Gui.Linux -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o out-linux
 dotnet publish src/IperfDash.Tui -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -o out-linux
 ```
 
@@ -168,6 +171,6 @@ window to a PNG and exits; `iperf-tui --once --width 110 --height 34` prints one
 - Windows iperf3 builds by [ar51an/iperf3-win-builds](https://github.com/ar51an/iperf3-win-builds) (Apache-2.0),
   downloaded on request from their releases. They include `cygwin1.dll` (LGPL-3.0); its source is available from
   [cygwin.com](https://cygwin.com).
-- Desktop UI built with [Avalonia](https://github.com/AvaloniaUI/Avalonia) (MIT).
+- Linux desktop UI built with [Avalonia](https://github.com/AvaloniaUI/Avalonia) (MIT).
 - Public server list by [iperf3serverlist.net](https://iperf3serverlist.net). Please be considerate with public
   servers: they're shared, and long tests occupy a port others could use.

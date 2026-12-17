@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>iperf-dash</AssemblyName>
+    <RootNamespace>IperfDash</RootNamespace>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <!-- Run on newer .NET runtimes too. -->
+    <RollForward>Major</RollForward>
+    <!-- Lets this project compile on Linux/macOS too, so every change can be build-checked anywhere.
+         The app itself only runs on Windows. -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\IperfDash.Core\IperfDash.Core.csproj" />
+  </ItemGroup>
+
+</Project>
