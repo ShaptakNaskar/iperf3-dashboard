@@ -102,8 +102,14 @@ public partial class MainWindow : Window
             if (_opts.TryGetValue("stop-after", out var ms) && int.TryParse(ms, out int stopMs))
                 _ = Task.Delay(stopMs).ContinueWith(_ => Dispatcher.Invoke(_runner.Stop));
             if (_opts.TryGetValue("snapshot", out var png)) _ = SnapshotAsync(png);
-            if (_opts.TryGetValue("open", out var dialog))
-                Dispatcher.BeginInvoke(dialog == "settings" ? OpenSettings : ChooseServer);
+            if (_opts.TryGetValue("benchmark", out var scope)) Dispatcher.BeginInvoke(() => _ = BenchmarkAsync(scope));
+            else if (_opts.TryGetValue("open", out var dialog))
+                Dispatcher.BeginInvoke(dialog switch
+                {
+                    "settings" => OpenSettings,
+                    "benchmark" => () => _ = BenchmarkAsync(null),
+                    _ => ChooseServer,
+                });
         };
         Closing += OnClosing;
         Closed += (_, _) =>
@@ -283,6 +289,26 @@ public partial class MainWindow : Window
         if (dlg.ChosenNoReverse && DownBtn.IsChecked == true)
             _runnerHint = "Note: this server's listing doesn't mention download (-R) support";
         else _runnerHint = "";
+        _settings.Save();
+        UpdateServerChip();
+        UpdatePanel();
+    }
+
+    /// <summary>
+    /// Test aid (--open benchmark, --benchmark quick|extended): the benchmark window straight from the main window,
+    /// optionally starting at once. Users get to it from the server picker.
+    /// </summary>
+    async Task BenchmarkAsync(string? startScope)
+    {
+        var list = await ServerList.LoadAsync(_settings.ServerListUrl, refresh: false, _cts.Token);
+        var dlg = new BenchmarkWindow(_settings, list.Servers) { Owner = this };
+        if (startScope != null)
+            dlg.Loaded += (_, _) => dlg.Start(startScope.Equals("extended", StringComparison.OrdinalIgnoreCase)
+                ? BenchmarkScope.Extended : BenchmarkScope.Quick);
+        if (dlg.ShowDialog() != true || dlg.Chosen is not { } s) return;
+        _settings.Server = s.Host;
+        _settings.Ports = s.Ports;
+        _settings.ServerLabel = s.Label;
         _settings.Save();
         UpdateServerChip();
         UpdatePanel();
@@ -514,8 +540,9 @@ public partial class MainWindow : Window
         var enc = new PngBitmapEncoder();
         enc.Frames.Add(BitmapFrame.Create(bmp));
         await using (var fs = File.Create(png)) enc.Save(fs);
-        if (target != this) target.Close();
-        Close();
+        if (target == this) { Close(); return; }
+        target.Closed += (_, _) => Close(); // a dialog may first stop a running test (benchmark)
+        target.Close();
     }
 
     /// <summary>Shrinks the window to the screen's work area (minus the taskbar) and centres it there.</summary>

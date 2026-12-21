@@ -1,6 +1,8 @@
 namespace IperfDash;
 
-/// <summary>Full-screen server chooser: type to filter, arrows to move, F2 to measure distance, Tab for a custom host.</summary>
+/// <summary>
+/// Full-screen server chooser: type to filter, arrows to move, F2 to measure distance, F3 to benchmark, Tab for a custom host.
+/// </summary>
 sealed class Picker
 {
     public readonly record struct Choice(string Host, string Ports, string Label);
@@ -24,14 +26,22 @@ sealed class Picker
     bool _editingPorts;
     string _error = "";
 
+    BenchView? _bench;
+
+    /// <summary>A benchmark is running (it must stop before the app quits).</summary>
+    public bool Busy => _bench?.IsRunning == true;
+
     public Picker(AppSettings s, Action<Choice?> done)
     {
         _s = s;
         _done = done;
         _host = s.Server;
         _ports = s.Ports;
-        _ = LoadAsync(false);
+        Loaded = LoadAsync(false);
     }
+
+    /// <summary>Completes once the server list has been loaded.</summary>
+    public Task Loaded { get; }
 
     async Task LoadAsync(bool refresh)
     {
@@ -61,6 +71,26 @@ sealed class Picker
         _sel = Math.Clamp(_sel, 0, Math.Max(0, _view.Count - 1));
     }
 
+    /// <summary>Opens the benchmark over the servers shown (so a filter like "europe" narrows it).</summary>
+    public void Benchmark(BenchmarkScope? startScope = null)
+    {
+        lock (_gate)
+        {
+            _bench = new BenchView(_s, _view.ToList(), chosen =>
+            {
+                lock (_gate)
+                {
+                    _bench = null;
+                    if (chosen != null) Close(new Choice(chosen.Host, chosen.Ports, chosen.Label));
+                }
+            });
+            if (startScope is { } scope) _bench.Start(scope);
+        }
+    }
+
+    /// <summary>Stops a running benchmark (on quit).</summary>
+    public void StopBenchmark() => _bench?.Stop();
+
     void Close(Choice? c)
     {
         _cts.Cancel();
@@ -71,6 +101,7 @@ sealed class Picker
     {
         lock (_gate)
         {
+            if (_bench != null) { _bench.OnKey(k); return; }
             if (_custom) { OnCustomKey(k); return; }
             switch (k.Key)
             {
@@ -95,6 +126,7 @@ sealed class Picker
                     return;
                 case ConsoleKey.F5: _status = "Refreshing…"; _ = LoadAsync(true); return;
                 case ConsoleKey.F2: Probe(); return;
+                case ConsoleKey.F3: if (!_probing) Benchmark(); return;
                 case ConsoleKey.Backspace:
                     if (_filter.Length > 0) { _filter = _filter[..^1]; Apply(); }
                     return;
@@ -155,11 +187,12 @@ sealed class Picker
     {
         lock (_gate)
         {
+            if (_bench != null) { _bench.Render(g, x, y, w, h); return; }
             for (int r = 0; r < h; r++) g.Put(x, y + r, new string(' ', w), Pal.Text, Pal.PanelBg);
             g.Put(x + 2, y, " Choose a server ", Pal.Text, Pal.TabBg, bold: true);
             string keys = _custom
                 ? "Tab switch field · Enter use · Esc back to list"
-                : "type to filter · ↑↓ select · Enter use · F2 measure distance · Tab custom host · F5 refresh · Esc cancel";
+                : "type to filter · ↑↓ select · Enter use · F2 distance · F3 benchmark · Tab custom host · F5 refresh · Esc cancel";
             g.Put(x + 21, y, keys, Pal.Muted, Pal.PanelBg);
 
             g.Put(x + 2, y + 2, "Filter: ", Pal.Dim, Pal.PanelBg, bold: true);

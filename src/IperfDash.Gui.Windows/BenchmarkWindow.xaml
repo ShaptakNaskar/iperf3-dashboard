@@ -1,0 +1,73 @@
+<Window x:Class="IperfDash.BenchmarkWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:IperfDash"
+        Title="Benchmark servers" Width="1000" Height="720" MinWidth="760" MinHeight="520"
+        Background="{StaticResource Bg}" Foreground="{StaticResource Text}"
+        FontFamily="Segoe UI Variable Text, Segoe UI" WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False" UseLayoutRounding="True">
+  <Grid Margin="16,12,16,14">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+
+    <DockPanel>
+      <Button x:Name="StartBtn" DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="▶   Start benchmark" />
+      <WrapPanel VerticalAlignment="Center">
+        <TextBlock Text="TEST" Style="{StaticResource FieldLabel}" />
+        <StackPanel x:Name="ScopePanel" Orientation="Horizontal" Margin="0,0,18,0">
+          <RadioButton x:Name="QuickBtn" Style="{StaticResource Range}" GroupName="Scope" Content="Quick" IsChecked="True" />
+          <RadioButton x:Name="ExtendedBtn" Style="{StaticResource Range}" GroupName="Scope" Content="Extended" />
+        </StackPanel>
+        <TextBlock Text="RANK BY" Style="{StaticResource FieldLabel}" />
+        <StackPanel Orientation="Horizontal">
+          <RadioButton x:Name="CombinedBtn" Style="{StaticResource Range}" GroupName="Rank" Content="↓↑ Both" IsChecked="True"
+                       ToolTip="Average of download and upload" />
+          <RadioButton x:Name="RankDownBtn" Style="{StaticResource Range}" GroupName="Rank" Content="↓ Download" />
+          <RadioButton x:Name="RankUpBtn" Style="{StaticResource Range}" GroupName="Rank" Content="↑ Upload" />
+        </StackPanel>
+      </WrapPanel>
+    </DockPanel>
+
+    <StackPanel Grid.Row="1" Margin="2,10,0,8">
+      <TextBlock x:Name="ScopeText" Style="{StaticResource Sub}" />
+      <TextBlock x:Name="StatusText" Style="{StaticResource Sub}" Foreground="{StaticResource Text}" Margin="0,4,0,0" />
+      <Border x:Name="ProgressTrack" Height="4" CornerRadius="2" Background="#2A303B" Margin="0,8,0,0">
+        <Border x:Name="ProgressBar" HorizontalAlignment="Left" Width="0" CornerRadius="2" Background="{StaticResource Accent}" />
+      </Border>
+    </StackPanel>
+
+    <Border Grid.Row="2" Style="{StaticResource Card}" Margin="0,4,0,12" Padding="14,10">
+      <DockPanel>
+        <TextBlock DockPanel.Dock="Top" x:Name="ChartTitle" Text="TOP 5" Style="{StaticResource Caption}" Margin="0,0,0,6" />
+        <local:BenchChartView x:Name="Chart" Height="250" />
+      </DockPanel>
+    </Border>
+
+    <DataGrid x:Name="ResultGrid" Grid.Row="3" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single"
+              HeadersVisibility="Column" GridLinesVisibility="None" CanUserResizeRows="False" CanUserSortColumns="False"
+              RowHeaderWidth="0" BorderThickness="1" FontSize="12.5">
+      <DataGrid.Columns>
+        <DataGridTextColumn Header="Rank" Binding="{Binding RankText}" Width="48" />
+        <DataGridTextColumn Header="Server" Binding="{Binding Name}" Width="230" />
+        <DataGridTextColumn Header="Host" Binding="{Binding Host}" Width="*" />
+        <DataGridTextColumn Header="Distance" Binding="{Binding PingText}" Width="80" />
+        <DataGridTextColumn Header="↓ Mbps" Binding="{Binding DownText}" Width="80" />
+        <DataGridTextColumn Header="↑ Mbps" Binding="{Binding UpText}" Width="80" />
+        <DataGridTextColumn Header="Note" Binding="{Binding Note}" Width="220" />
+      </DataGrid.Columns>
+    </DataGrid>
+
+    <DockPanel Grid.Row="4" Margin="0,12,0,0">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+        <Button x:Name="CancelBtn" Style="{StaticResource Ghost}" Content="Cancel" IsCancel="True" Margin="0,0,8,0" />
+        <Button x:Name="OkBtn" Style="{StaticResource Primary}" Content="Use this server" IsDefault="True" IsEnabled="False" />
+      </StackPanel>
+      <TextBlock x:Name="ChosenText" Style="{StaticResource Sub}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+    </DockPanel>
+  </Grid>
+</Window>

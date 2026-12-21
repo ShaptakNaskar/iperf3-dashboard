@@ -8,6 +8,8 @@
 
     <DockPanel>
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+        <Button x:Name="BenchBtn" Classes="ghost" Content="Benchmark servers…" Margin="8,0,0,0"
+                ToolTip.Tip="Speed-test the servers shown (download and upload) and pick the fastest" />
         <Button x:Name="ProbeBtn" Classes="ghost" Content="Measure distance" Margin="8,0,0,0"
                 ToolTip.Tip="Ping the servers shown and sort by round-trip time (closest first)" />
         <Button x:Name="RefreshBtn" Classes="ghost" Content="Refresh list" Margin="8,0,0,0"

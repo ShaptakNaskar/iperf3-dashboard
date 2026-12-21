@@ -39,6 +39,7 @@ behaviour. Only the UI toolkit differs.
 | Chart | `ChartView.cs` (WPF `DrawingContext`) | `ChartView.cs` (Avalonia `DrawingContext`) |
 | Server picker | `ServerPickerWindow.xaml(.cs)` | `ServerPickerWindow.axaml(.cs)` |
 | Settings | `SettingsWindow.xaml(.cs)` | `SettingsWindow.axaml(.cs)` |
+| Server benchmark | `BenchmarkWindow.xaml(.cs)`, `BenchChartView.cs` | `BenchmarkWindow.axaml(.cs)`, `BenchChartView.cs` |
 | Message box | `MessageBox.Show` | `ConfirmDialog.cs` |
 
 The code-behind files are deliberately kept parallel (same methods in the same order; Avalonia versions of methods
@@ -66,7 +67,9 @@ Testing aids, all apps:
 - `IPERFDASH_DATA=/some/temp/dir` keeps your real settings and logs out of the way.
 - `--server HOST --ports 5201 --duration 30s --start` starts a test; `--stop-after MS` stops it;
   `--trace FILE` logs how iperf3 was started and stopped.
-- Desktop apps: `--snapshot out.png [--delay MS] [--open servers|settings]` renders the window to a PNG and exits.
+- `--benchmark quick|extended` opens the server benchmark and starts it (point `IPERFDASH_DATA` at a folder whose
+  `servers-cache.json` lists local servers to test it offline).
+- Desktop apps: `--snapshot out.png [--delay MS] [--open servers|settings|benchmark]` renders the window to a PNG and exits.
   Use it to check both desktop apps look the same after a UI change.
 - Terminal app: `--once --width 110 --height 34` prints one frame as plain text; `--exit-after MS` quits.
 - A local server for end-to-end tests: `iperf3 -s -p 5201`, then test against `127.0.0.1`.

@@ -50,6 +50,7 @@ public partial class ServerPickerWindow : Window
         OkBtn.Click += (_, _) => Accept();
         RefreshBtn.Click += (_, _) => _ = LoadAsync(refresh: true);
         ProbeBtn.Click += (_, _) => _ = ProbeAsync();
+        BenchBtn.Click += (_, _) => Benchmark();
         PreviewKeyDown += (_, e) =>
         {
             if (e.Key == Key.Down && SearchBox.IsKeyboardFocused && ServerGrid.Items.Count > 0)
@@ -67,7 +68,7 @@ public partial class ServerPickerWindow : Window
 
     async Task LoadAsync(bool refresh)
     {
-        RefreshBtn.IsEnabled = ProbeBtn.IsEnabled = false;
+        RefreshBtn.IsEnabled = ProbeBtn.IsEnabled = BenchBtn.IsEnabled = false;
         StatusText.Text = "Loading the server list…";
         var r = await ServerList.LoadAsync(_settings.ServerListUrl, refresh, _cts.Token);
         _servers = r.Servers;
@@ -85,7 +86,7 @@ public partial class ServerPickerWindow : Window
 
         var current = _servers.FirstOrDefault(s => s.Host == _settings.Server);
         if (current != null) { ServerGrid.SelectedItem = current; ServerGrid.ScrollIntoView(current); }
-        RefreshBtn.IsEnabled = ProbeBtn.IsEnabled = true;
+        RefreshBtn.IsEnabled = ProbeBtn.IsEnabled = BenchBtn.IsEnabled = true;
     }
 
     bool Matches(object o)
@@ -109,7 +110,7 @@ public partial class ServerPickerWindow : Window
     {
         var targets = _view?.Cast<PublicServer>().ToList() ?? new List<PublicServer>();
         if (targets.Count == 0) return;
-        ProbeBtn.IsEnabled = RefreshBtn.IsEnabled = false;
+        ProbeBtn.IsEnabled = RefreshBtn.IsEnabled = BenchBtn.IsEnabled = false;
         int done = 0;
         var refresh = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
         refresh.Tick += (_, _) =>
@@ -132,7 +133,22 @@ public partial class ServerPickerWindow : Window
         int reachable = targets.Count(t => t.LatencyMs > 0);
         StatusText.Text = $"Measured {targets.Count} servers ({reachable} replied). Closest first – pick one and press \"Use this server\".";
         if (ServerGrid.Items.Count > 0) { ServerGrid.SelectedIndex = 0; ServerGrid.ScrollIntoView(ServerGrid.SelectedItem); }
-        ProbeBtn.IsEnabled = RefreshBtn.IsEnabled = true;
+        ProbeBtn.IsEnabled = RefreshBtn.IsEnabled = BenchBtn.IsEnabled = true;
+    }
+
+    /// <summary>Benchmarks the servers shown (so a search like "europe" narrows it) and uses the one picked.</summary>
+    internal void Benchmark()
+    {
+        var shown = _view?.Cast<PublicServer>().ToList() ?? new List<PublicServer>();
+        var dlg = new BenchmarkWindow(_settings, shown) { Owner = this };
+        bool ok = dlg.ShowDialog() == true;
+        ServerGrid.Items.Refresh(); // the benchmark measured distances
+        if (!ok || dlg.Chosen is not { } s) return;
+        ServerGrid.SelectedItem = s;
+        ServerGrid.ScrollIntoView(s);
+        HostBox.Text = s.Host;
+        PortsBox.Text = s.Ports;
+        Accept();
     }
 
     void Accept()

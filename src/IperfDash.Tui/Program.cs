@@ -23,10 +23,17 @@ if (opts.ContainsKey("once"))
 {
     // Test/doc aid: render a single frame as plain text (works with redirected output).
     log.Poll();
+    if (opts.TryGetValue("benchmark", out var scope))
+    {
+        // With --benchmark: run it for --delay ms, print that frame, then stop it cleanly.
+        app.Benchmark(scope).Wait();
+        Thread.Sleep(opts.TryGetValue("delay", out var d) ? int.Parse(d) : 2500);
+    }
     int w = opts.TryGetValue("width", out var ws) ? int.Parse(ws) : 110;
     int h = opts.TryGetValue("height", out var hs) ? int.Parse(hs) : 34;
     using var stdout = Console.OpenStandardOutput();
     stdout.Write(Encoding.UTF8.GetBytes(app.Render(w, h).ToPlain()));
+    app.StopBenchmark();
     return 0;
 }
 
@@ -52,9 +59,11 @@ static class Help
           --omit N           warm-up seconds left out of results (iperf3 -O)
           --iperf PATH       iperf3 program to use
           --start            start a test immediately
+          --benchmark SCOPE  open the server benchmark and start it (quick or extended)
 
         Keys: s start/stop   p choose server   t duration   n streams   d download/upload
               l plan speed   i download iperf3 (Windows)   1-6 chart range   q quit
+              In the server list: F2 measure distance   F3 benchmark servers
 
         Everything else (thresholds, logs folder, server list URL, extra iperf3 args) lives in
         settings.json; see the README or use the Settings dialog in iperf-dash.

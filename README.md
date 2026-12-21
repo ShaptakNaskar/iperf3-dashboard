@@ -17,6 +17,8 @@ throughput in Mbps and MB/s, second by second, for 30 seconds or 24 hours.
   transferred and GB/hour, and how often speed fell below your plan.
 - **Server chooser** built on the public list at [iperf3serverlist.net](https://iperf3serverlist.net): search,
   measure distance (ping) to find nearby servers, or enter your own host and ports.
+- **Benchmark servers** to find the fastest ones for *your* connection: a short download and upload test on each
+  candidate, then a longer second round on the best five, shown as a bar chart to pick from.
 - **Busy ports are skipped automatically** (public servers accept one test per port).
 - **Clean stop.** Stopping behaves like Ctrl+C, so iperf3 prints its summary and the server frees the port at once.
 - **Every run is saved** as a plain iperf3 text log; open any old run to view it again.
@@ -70,11 +72,31 @@ point it at any `iperf3.exe` you already have.
 1. **Choose a server.** Click the server box. Search the list (e.g. `asia`, `SG`, `london`), press **Measure
    distance** to sort by ping, then **Use this server**. Nearby servers are usually steadier, but try a few: the
    closest isn't always the fastest. You can also type any host and ports (e.g. `5201-5210`).
+   Or let the app find the fastest one for you: see **Benchmark servers** below.
 2. **Set your plan** (optional) in **Settings** to get the plan line, "% of plan" and below-plan counts.
 3. Pick **streams** (4 is a good start), **duration** (`30s`, `5m`, `1h30m`, `24h`…) and **Download/Upload**.
 4. Press **Start test** (F5). Press **Stop test** any time.
 
 Keyboard: `F5` start/stop, `1`–`6` chart range, `Ctrl+O` open a log, `Ctrl+,` settings.
+
+### Benchmark servers
+
+In the server chooser, press **Benchmark servers…**. It tests the servers currently shown, so search first (e.g.
+`europe`) to narrow it down.
+
+1. Choose **Quick** (the 15 nearest servers that answer a ping, about 11 minutes) or **Extended** (every server
+   shown that answers a ping; with the full public list that can take an hour or more).
+2. Choose what **best** means: **↓↑ Both** (average of download and upload), **↓ Download** or **↑ Upload**. You
+   can switch this during or after a run; the ranking updates straight away.
+3. Press **Start benchmark**. Each server gets a 10-second download and a 10-second upload test (round 1). The best
+   five are then tested again for 20 seconds each way (round 2). A server's final speed is both rounds averaged,
+   weighted by test length.
+4. The chart shows the top five, with a download and an upload bar each; the table below lists every server tested,
+   with any errors (busy, refused…). Click a bar or a row, then **Use this server**.
+
+Tests run one at a time, use your streams setting, and skip busy ports as usual. Stop any time: the results so far
+stay on screen. A benchmark moves a lot of data (round 1 alone is 20 seconds at full speed per server), so mind your
+data cap, and remember the public servers are shared.
 
 > **Data use:** a test downloads (or uploads) as fast as your line allows: about **100 GB per hour on a 250 Mbps
 > line**. Long tests also slow down everything else on your network while they run. Check your data cap first.
@@ -88,8 +110,11 @@ iperf-tui path\to\log.txt       # just watch a log
 iperf-tui --help
 ```
 
-Keys: `s` start/stop · `p` choose server (type to filter, `F2` measure distance, `Tab` custom host) ·
+Keys: `s` start/stop · `p` choose server (type to filter, `F2` measure distance, `F3` benchmark, `Tab` custom host) ·
 `t` duration · `n` streams · `d` download/upload · `l` plan speed · `i` download iperf3 · `1`–`6` range · `q` quit.
+
+In the benchmark: `Enter` (or `s`) start · `Tab` quick/extended · `r` rank by both/download/upload · `↑↓` select ·
+`Enter` use the selected server · `Esc` back (stops a run first).
 
 ## Settings
 
@@ -161,8 +186,10 @@ dotnet publish src/IperfDash.Tui -c Release -r linux-x64 --self-contained true -
 
 Pushing a tag like `v0.2.0` builds the Windows zips and the Linux tarball and publishes a GitHub release.
 
-Handy for screenshots and tests: `iperf-dash --snapshot out.png [--delay ms] [--open servers|settings]` renders the
-window to a PNG and exits; `iperf-tui --once --width 110 --height 34` prints one frame as text.
+Handy for screenshots and tests: `iperf-dash --snapshot out.png [--delay ms] [--open servers|settings|benchmark]`
+renders the window to a PNG and exits; `iperf-tui --once --width 110 --height 34` prints one frame as text. Both apps
+take `--benchmark quick|extended` to open the benchmark and start it; with `--once` the terminal app runs it for
+`--delay` ms, prints that frame and stops.
 
 ## Credits and licenses
 

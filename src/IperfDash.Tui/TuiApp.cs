@@ -75,6 +75,7 @@ sealed class TuiApp
         });
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; RequestQuit(); };
         if (_opts.ContainsKey("start")) StartOrStop();
+        if (_opts.TryGetValue("benchmark", out var bs)) Benchmark(bs);
         // Test aids: stop the test / quit after a delay.
         if (_opts.TryGetValue("stop-after", out var sa) && int.TryParse(sa, out int saMs))
             _ = Task.Delay(saMs).ContinueWith(_ => _runner.Stop());
@@ -88,7 +89,7 @@ sealed class TuiApp
         {
             var frameStart = Stopwatch.GetTimestamp();
             while (term.KeyAvailable) { OnKey(Console.ReadKey(true)); _lastKeyAt = Stopwatch.GetTimestamp(); }
-            if (_quit && _runTask is null or { IsCompleted: true }) break;
+            if (_quit && _runTask is null or { IsCompleted: true } && _picker?.Busy != true) break;
 
             var (w, h) = term.Size();
             if (prev != null && (prev.W != w || prev.H != h)) { term.Clear(); prev = null; }
@@ -113,6 +114,7 @@ sealed class TuiApp
     {
         _quit = true;
         if (_runner.IsRunning) { _runner.Stop(); Note("Stopping the test before quitting…", Pal.Amber); }
+        if (_picker?.Busy == true) _picker.StopBenchmark();
     }
 
     void Note(string text, int color = Pal.Muted)
@@ -185,6 +187,25 @@ sealed class TuiApp
             _s.Save();
             Note($"Server set to {_s.Server}:{_s.Ports}", Pal.Green);
         });
+    }
+
+    /// <summary>
+    /// Opens the server picker's benchmark and starts it (--benchmark quick|extended). Users get there with p, then F3.
+    /// </summary>
+    public Task Benchmark(string scope)
+    {
+        if (_picker == null) OpenPicker();
+        var picker = _picker!;
+        var sc = scope.Equals("extended", StringComparison.OrdinalIgnoreCase) ? BenchmarkScope.Extended : BenchmarkScope.Quick;
+        return picker.Loaded.ContinueWith(_ => picker.Benchmark(sc));
+    }
+
+    /// <summary>Stops a running benchmark and waits for iperf3 to exit (used by --once).</summary>
+    public void StopBenchmark()
+    {
+        if (_picker is not { Busy: true } p) return;
+        p.StopBenchmark();
+        for (int i = 0; i < 100 && p.Busy; i++) Thread.Sleep(100);
     }
 
     void Ask(string label, string initial, Func<string, string?> submit) => _prompt = new Prompt(label, initial, submit, () => _prompt = null);

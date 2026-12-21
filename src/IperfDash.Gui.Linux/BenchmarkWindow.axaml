@@ -1,0 +1,65 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:core="clr-namespace:IperfDash;assembly=IperfDash.Core"
+        xmlns:local="clr-namespace:IperfDash"
+        x:Class="IperfDash.BenchmarkWindow"
+        Title="Benchmark servers" Width="1000" Height="720" MinWidth="760" MinHeight="520"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" UseLayoutRounding="True">
+  <Grid Margin="16,12,16,14" RowDefinitions="Auto,Auto,Auto,*,Auto">
+
+    <DockPanel>
+      <Button x:Name="StartBtn" DockPanel.Dock="Right" Classes="primary" Content="▶   Start benchmark" />
+      <WrapPanel VerticalAlignment="Center">
+        <TextBlock Text="TEST" Classes="fieldLabel" />
+        <StackPanel x:Name="ScopePanel" Orientation="Horizontal" Margin="0,0,18,0" VerticalAlignment="Center">
+          <RadioButton x:Name="QuickBtn" Classes="range" GroupName="Scope" Content="Quick" IsChecked="True" />
+          <RadioButton x:Name="ExtendedBtn" Classes="range" GroupName="Scope" Content="Extended" />
+        </StackPanel>
+        <TextBlock Text="RANK BY" Classes="fieldLabel" />
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <RadioButton x:Name="CombinedBtn" Classes="range" GroupName="Rank" Content="↓↑ Both" IsChecked="True"
+                       ToolTip.Tip="Average of download and upload" />
+          <RadioButton x:Name="RankDownBtn" Classes="range" GroupName="Rank" Content="↓ Download" />
+          <RadioButton x:Name="RankUpBtn" Classes="range" GroupName="Rank" Content="↑ Upload" />
+        </StackPanel>
+      </WrapPanel>
+    </DockPanel>
+
+    <StackPanel Grid.Row="1" Margin="2,10,0,8">
+      <TextBlock x:Name="ScopeText" Classes="sub" />
+      <TextBlock x:Name="StatusText" Classes="sub" Foreground="{StaticResource Text}" Margin="0,4,0,0" />
+      <Border x:Name="ProgressTrack" Height="4" CornerRadius="2" Background="#2A303B" Margin="0,8,0,0">
+        <Border x:Name="ProgressBar" HorizontalAlignment="Left" Width="0" CornerRadius="2" Background="{StaticResource Accent}" />
+      </Border>
+    </StackPanel>
+
+    <Border Grid.Row="2" Classes="card" Margin="0,4,0,12" Padding="14,10">
+      <DockPanel>
+        <TextBlock DockPanel.Dock="Top" x:Name="ChartTitle" Text="TOP 5" Classes="caption" Margin="0,0,0,6" />
+        <local:BenchChartView x:Name="Chart" Height="250" />
+      </DockPanel>
+    </Border>
+
+    <DataGrid x:Name="ResultGrid" Grid.Row="3" IsReadOnly="True" SelectionMode="Single"
+              HeadersVisibility="Column" GridLinesVisibility="None" CanUserResizeColumns="True" CanUserSortColumns="False"
+              x:DataType="core:ScoreRow">
+      <DataGrid.Columns>
+        <DataGridTextColumn Header="Rank" Binding="{Binding RankText}" Width="72" />
+        <DataGridTextColumn Header="Server" Binding="{Binding Name}" Width="230" />
+        <DataGridTextColumn Header="Host" Binding="{Binding Host}" Width="*" />
+        <DataGridTextColumn Header="Distance" Binding="{Binding PingText}" Width="95" />
+        <DataGridTextColumn Header="↓ Mbps" Binding="{Binding DownText}" Width="85" />
+        <DataGridTextColumn Header="↑ Mbps" Binding="{Binding UpText}" Width="85" />
+        <DataGridTextColumn Header="Note" Binding="{Binding Note}" Width="220" />
+      </DataGrid.Columns>
+    </DataGrid>
+
+    <DockPanel Grid.Row="4" Margin="0,12,0,0">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+        <Button x:Name="CancelBtn" Classes="ghost" Content="Cancel" IsCancel="True" Margin="0,0,8,0" />
+        <Button x:Name="OkBtn" Classes="primary" Content="Use this server" IsDefault="True" IsEnabled="False" />
+      </StackPanel>
+      <TextBlock x:Name="ChosenText" Classes="sub" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+    </DockPanel>
+  </Grid>
+</Window>
